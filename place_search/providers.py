@@ -29,6 +29,8 @@ FIELDS = (
 EXTRA_FIELDS = ("formattedAddress", "plusCode")
 KEYS = {"here": "ADDRESS_SYS_HERE_MAPS_API_KEY", "google": "ADDRESS_SYS_PLACES_API_KEY"}
 REFERER = "ADDRESS_SYS_GOOGLE_REFERER"
+BIAS_LAT = "ADDRESS_SYS_BIAS_LAT"
+BIAS_LNG = "ADDRESS_SYS_BIAS_LNG"
 DEFAULT_BIAS = {"lat": 52.042071, "lon": -0.758202}
 PARTIAL_AFTER_MS = 600
 TIMEOUT_MS = 1000
@@ -41,6 +43,23 @@ def search_bias(bias: dict | None) -> dict:
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         raise ValueError("Invalid latitude or longitude")
     return {"lat": lat, "lon": lon}
+
+
+def configured_bias(config: dict) -> dict:
+    """Resolve the live search centre independently of the provider credentials."""
+    # Library callers can supply API credentials separately from the environment.
+    lat = os.environ.get(BIAS_LAT, config.get(BIAS_LAT))
+    lon = os.environ.get(BIAS_LNG, config.get(BIAS_LNG))
+    if lat in (None, "") and lon in (None, ""):
+        return DEFAULT_BIAS.copy()
+    if lat in (None, "") or lon in (None, ""):
+        raise ValueError(f"Set {BIAS_LAT} and {BIAS_LNG} together")
+    try:
+        return search_bias({"lat": lat, "lon": lon})
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(
+            f"Expected {BIAS_LAT} between -90 and 90 and {BIAS_LNG} between -180 and 180"
+        ) from None
 
 
 def compress(text: str) -> str:
@@ -148,8 +167,8 @@ def plan(
 
 
 def settings(path: Path | None = None) -> dict:
-    """Read only the three known settings. Environment wins. Never execute a file."""
-    known = {*KEYS.values(), REFERER}
+    """Read only known settings. Environment wins. Never execute a file."""
+    known = {*KEYS.values(), REFERER, BIAS_LAT, BIAS_LNG}
     data = {}
     if path and path.is_file():
         for line in path.read_text(encoding="utf-8").splitlines():

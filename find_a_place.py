@@ -50,7 +50,7 @@ def main(argv=None):
         type=float,
         nargs=2,
         metavar=("LAT", "LON"),
-        help="Default is Milton Keynes",
+        help="Override ADDRESS_SYS_BIAS_LAT and ADDRESS_SYS_BIAS_LNG (default Milton Keynes)",
     )
     parser.add_argument(
         "--limit", type=int, help="Per provider for one query (default 2)"

@@ -301,6 +301,91 @@ class Merging(unittest.TestCase):
         self.assertEqual(kept["post_code"], "MK6")
 
 
+@patch.dict(os.environ, {}, clear=True)
+class BiasSettings(unittest.TestCase):
+    def test_environment_sets_both_providers_and_distances(self):
+        os.environ.update(ADDRESS_SYS_BIAS_LAT="51.5", ADDRESS_SYS_BIAS_LNG="-0.125")
+        # Exercise a library call with independently supplied credentials.
+        response = {"items": [{"id": "here", "position": {"lat": 51.5, "lng": -0.125}}]}
+        with patch("place_search.execute", return_value=({0: response, 1: {}}, [])):
+            result = place_search.search("station", credentials=MOCK_KEYS, explain=True)
+        self.assertEqual(result["bias"], {"lat": 51.5, "lon": -0.125})
+        self.assertEqual(result["locations"][0]["km_from_bias"], 0)
+        here, google = result["requests"]
+        self.assertEqual(here["parameters"]["at"], "51.5,-0.125")
+        self.assertEqual(
+            google["parameters"]["locationBias"]["circle"]["center"],
+            {"latitude": 51.5, "longitude": -0.125},
+        )
+
+    def test_preview_and_batch_use_configured_pair_including_zero(self):
+        os.environ.update(ADDRESS_SYS_BIAS_LAT="0", ADDRESS_SYS_BIAS_LNG="0")
+        plan = place_search.search({"a": {"text": "station"}}, dry_run=True)
+        self.assertEqual(len(plan["requests"]), 4)
+        for request in plan["requests"]:
+            params = request["parameters"]
+            if request["provider"] == "here":
+                self.assertEqual(params["at"], "0,0")
+            else:
+                self.assertEqual(
+                    params["locationBias"]["circle"]["center"],
+                    {"latitude": 0, "longitude": 0},
+                )
+
+    def test_file_environment_and_explicit_precedence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / ".env"
+            path.write_text(
+                "ADDRESS_SYS_BIAS_LAT=40\nADDRESS_SYS_BIAS_LNG=-3\n", encoding="utf-8"
+            )
+
+            def centre(**kwargs):
+                preview = place_search.search(
+                    "test", dry_run=True, credentials=providers.settings(path), **kwargs
+                )
+                return preview["requests"][0]["parameters"]["at"]
+
+            self.assertEqual(centre(), "40,-3")
+            os.environ.update(ADDRESS_SYS_BIAS_LAT="-1", ADDRESS_SYS_BIAS_LNG="2")
+            self.assertEqual(centre(), "-1,2")
+            self.assertEqual(centre(bias={"lat": 0, "lon": -180}), "0,-180")
+
+    @patch("place_search.execute")
+    def test_bad_pair_fails_before_network_and_explicit_bias_overrides(self, execute):
+        for lat, lng in (
+            ("51", None),
+            (None, "0"),
+            ("NaN", "0"),
+            ("91", "0"),
+            ("0", "-181"),
+            ("bad", "1"),
+            ("0", "inf"),
+        ):
+            with self.subTest(lat=lat, lng=lng):
+                os.environ.clear()
+                if lat is not None:
+                    os.environ["ADDRESS_SYS_BIAS_LAT"] = lat
+                if lng is not None:
+                    os.environ["ADDRESS_SYS_BIAS_LNG"] = lng
+                with self.assertRaisesRegex(ValueError, "ADDRESS_SYS_BIAS"):
+                    place_search.search("station", credentials=MOCK_KEYS)
+                preview = place_search.search(
+                    "station", bias={"lat": 3, "lon": 4}, dry_run=True
+                )
+                self.assertEqual(preview["requests"][0]["parameters"]["at"], "3,4")
+        execute.assert_not_called()
+
+    def test_unconfigured_default_and_fixed_replay(self):
+        preview = place_search.search("station", dry_run=True)
+        self.assertEqual(
+            preview["requests"][0]["parameters"]["at"], "52.042071,-0.758202"
+        )
+        os.environ.update(ADDRESS_SYS_BIAS_LAT="1", ADDRESS_SYS_BIAS_LNG="2")
+        self.assertEqual(
+            place_search.replay(EXAMPLE, explain=True)["bias"], providers.DEFAULT_BIAS
+        )
+
+
 class Transport(unittest.TestCase):
     @patch("place_search.providers.urlopen")
     def test_dry_run(self, http):
@@ -317,6 +402,7 @@ class Transport(unittest.TestCase):
         for secret in MOCK_KEYS.values():
             self.assertNotIn(secret, json.dumps(result))
 
+    @patch.dict(os.environ, {}, clear=True)
     @patch("place_search.providers.urlopen")
     def test_both(self, http):
         def respond(req, timeout):

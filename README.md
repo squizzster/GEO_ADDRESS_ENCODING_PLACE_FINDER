@@ -34,6 +34,8 @@ Supply your own credentials for one or both providers. Use environment variables
 | `ADDRESS_SYS_HERE_MAPS_API_KEY` | HERE Discover key |
 | `ADDRESS_SYS_PLACES_API_KEY` | Google Places Text Search (New) key |
 | `ADDRESS_SYS_GOOGLE_REFERER` | Optional HTTP Referer for the Google key. Supply the full permitted URL if required. |
+| `ADDRESS_SYS_BIAS_LAT` | Optional search centre latitude in decimal degrees, from −90 to 90 |
+| `ADDRESS_SYS_BIAS_LNG` | Optional search centre longitude in decimal degrees, from −180 to 180 |
 
 Keep credentials, private queries and saved provider replies out of Git. This repository ignores `.env` and `replays/`. The included examples and tests use invented data and dummy credentials. The standalone build reads only the packaged Python files and the synthetic demo.
 
@@ -48,7 +50,19 @@ python3 find_a_place.pyz "Perran Avenue" --provider here
 python3 find_a_place.pyz --help
 ```
 
-The default search centre is Milton Keynes, UK. `--bias` takes latitude followed by longitude. The geographical bias favours nearby places but allows distant results. Omitting the query runs the example text `27 perran ` as a **live search** unless you select an offline option.
+Omitting the query runs the example text `27 perran ` as a **live search** unless you select an offline option.
+
+### Set the search centre
+
+Export both environment variables to change the default for live searches, batches and previews. For example, preview a search centred on London without calling either provider.
+
+```sh
+export ADDRESS_SYS_BIAS_LAT=51.5
+export ADDRESS_SYS_BIAS_LNG=-0.125
+python3 find_a_place.pyz "station" --dry-run
+```
+
+An explicit `--bias LAT LON` or Python `bias={"lat": 51.5, "lon": -0.125}` takes priority. With neither variable set, the default is Milton Keynes, UK. An incomplete or invalid pair gives an error before any network call. Both providers and `km_from_bias` use the same centre. The geographical bias favours nearby places but allows distant results. Offline demos and replays keep their recorded centre.
 
 ## How to interpret results
 

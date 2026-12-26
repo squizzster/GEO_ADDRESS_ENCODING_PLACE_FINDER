@@ -12,6 +12,7 @@ from .providers import (
     PARTIAL_AFTER_MS,
     TIMEOUT_MS,
     SearchError,
+    configured_bias,
     execute,
     plan,
     search_bias,
@@ -62,7 +63,7 @@ def search(
     if provider not in ("auto", "both", *KEYS):
         raise ValueError("Unknown provider")
     credentials = settings() if credentials is None else credentials
-    bias = search_bias(bias)
+    bias = configured_bias(credentials) if bias is None else search_bias(bias)
     providers = list(KEYS) if provider in ("auto", "both") else [provider]
     missing = [name for name in providers if not credentials.get(KEYS[name])]
     if (
