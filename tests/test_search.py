@@ -1,11 +1,13 @@
-"""Offline behavioural checks against Perl outputs and deliberate boundary cases."""
+"""Offline checks for request planning, search results and failure handling."""
 
 import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
-from copy import deepcopy
+from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -17,14 +19,7 @@ from place_search import locations, matching, providers
 TRACE = Path(__file__).resolve().parents[1] / "trace"
 EXAMPLE = TRACE / "place-search-example.json"
 CASE = json.loads(EXAMPLE.read_text(encoding="utf8"))
-# Keep the original Perl fixture unchanged. Only the synchronized postcode
-# fields on G1 should differ in the standalone output.
-EXPECTED_LOCATIONS = deepcopy(CASE["expected_after_merge"])
-EXPECTED_LOCATIONS[0].update(
-    post_code="MK6 1AA",
-    _post_code={"score": 3, "part_1": "MK", "part_2": "6", "part_3": "1AA"},
-    _address_no_title="27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom",
-)
+EXPECTED_LOCATIONS = CASE["expected_after_merge"]
 PAIRS = json.loads((TRACE / "matcher-examples.json").read_text(encoding="utf8"))[
     "pairs"
 ]
@@ -50,7 +45,7 @@ def row(name, text, lat=52.0, code="MK6 1AA"):
     }
 
 
-class PerlParity(unittest.TestCase):
+class SearchExamples(unittest.TestCase):
     @patch("place_search.providers.urlopen")
     def test_example(self, http):
         data = place_search.replay(EXAMPLE, explain=True)
@@ -63,36 +58,7 @@ class PerlParity(unittest.TestCase):
 
     def test_wire_inputs(self):
         requests = providers.plan(CASE["input"]["query"])
-        self.assertEqual(len(requests), 2)
-        for request, expected in zip(requests, CASE["expected_queue"]):
-            for key, field in (
-                ("url", "url"),
-                ("method", "method"),
-                ("QUERY", "query"),
-                ("BIAS", "augmented"),
-                ("REF", "reference"),
-                ("retry", "attempts"),
-            ):
-                self.assertEqual(getattr(request, field), expected[key])
-            # Standalone searches use a shorter timeout than the Perl fixture.
-            self.assertEqual(expected["time_out"], 10)
-            self.assertEqual(request.timeout, 1.0)
-            params = (expected["url_data"] or expected["data"]).copy()
-            params.pop("apiKey", None)
-            if request.provider == "google":
-                params["pageSize"] = params.pop("maxResultCount")
-                self.assertEqual(
-                    request.headers,
-                    {
-                        "X-Goog-FieldMask": (
-                            "places.addressComponents,places.displayName,"
-                            "places.id,places.location,places.types"
-                        )
-                    },
-                )
-            else:
-                self.assertEqual(request.headers, expected["headers"])
-            self.assertEqual(request.params, params)
+        self.assertEqual([asdict(r) for r in requests], CASE["expected_requests"])
 
     def test_five_field_response_preserves_decisions(self):
         fixture = json.loads(EXAMPLE.read_text(encoding="utf8"))
@@ -184,7 +150,9 @@ class PerlParity(unittest.TestCase):
             [("27, perran", False)] * 2 + [("27 perran, MK", True)] * 2,
         )
         row = locations.normalize(
-            req, {3: {"places": [{}, {"id": "only"}]}}, providers.DEFAULT_BIAS
+            req,
+            {3: {"places": [{}, {"id": "only", "displayName": {"text": "Station"}}]}},
+            providers.DEFAULT_BIAS,
         )[0]
         self.assertEqual(row["_position"], 1)
         self.assertEqual(row["km_from_bias"], 1000)
@@ -247,6 +215,20 @@ class PerlParity(unittest.TestCase):
             locations.addresses(hotel)
             self.assertEqual(hotel["post_title"], expected)
 
+    def test_district_prefix_is_literal(self):
+        for district in ("MK.", "MK[", "M(K6)"):
+            location = locations.here(
+                {
+                    "id": "H",
+                    "address": {
+                        "district": district,
+                        "city": "Town",
+                        "postalCode": "MK6 1AA",
+                    },
+                }
+            )
+            self.assertEqual(location["post_district"], district)
+
     def test_address_cleanup(self):
         loc = {
             "post_title": "Park",
@@ -285,7 +267,8 @@ class Merging(unittest.TestCase):
         a, b = row("a", "Main Road"), row("b", "Main", 51)
         self.assertTrue(matching.compare(a, b)["merge"])
         self.assertFalse(matching.compare(b, a)["merge"])
-        self.assertTrue(matching.compare(a, row("c", "", 51))["merge"])
+        self.assertFalse(matching.compare(a, row("c", "", 51))["merge"])
+        self.assertFalse(matching.compare(row("a", ""), row("c", "", 51))["merge"])
 
     def test_first_wins(self):
         rows = [row("a", "A"), row("b", "B", 52.00081), row("c", "C", 52.000435)]
@@ -434,9 +417,13 @@ class Transport(unittest.TestCase):
             self.assertNotIn(value, json.dumps(result))
 
     @patch("place_search.providers.urlopen")
-    def test_reference_suffix_and_region_override(self, http):
+    def test_referer_suffix_and_region_override(self, http):
         http.return_value = io.BytesIO(b"{}")
-        keys = {**MOCK_KEYS, "ADDRESS_SYS_GOOGLE_REFERER": "example-suffix"}
+        keys = {
+            **MOCK_KEYS,
+            "ADDRESS_SYS_GOOGLE_REFERER": "example-suffix",
+            "ADDRESS_SYS_GOOGLE_REFERER_BASE": "https://example.invalid/app/",
+        }
         result = place_search.search(
             "station",
             provider="google",
@@ -446,17 +433,28 @@ class Transport(unittest.TestCase):
         )
         request = http.call_args.args[0]
         self.assertEqual(
-            request.get_header("Referer"), "https://api.g-booking.com/example-suffix"
+            request.get_header("Referer"), "https://example.invalid/app/example-suffix"
         )
         self.assertEqual(json.loads(request.data)["regionCode"], "GB")
         self.assertNotIn("example-suffix", json.dumps(result))
+        self.assertNotIn("example.invalid", json.dumps(result))
+
+    @patch("place_search.providers.urlopen")
+    def test_incomplete_referer_is_isolated(self, http):
+        keys = {**MOCK_KEYS, "ADDRESS_SYS_GOOGLE_REFERER": "private-suffix"}
+        http.return_value = io.BytesIO(b'{"items":[{"id":"H","title":"Shop"}]}')
+        result = place_search.search("shop", credentials=keys)
+        http.assert_called_once()
+        self.assertEqual(result["locations"][0]["id"], "H")
+        self.assertIn("ADDRESS_SYS_GOOGLE_REFERER_BASE", result["warnings"][0])
+        self.assertNotIn("private-suffix", json.dumps(result))
 
     @patch("place_search.providers.urlopen")
     def test_partial_and_retry(self, http):
         def respond(req, timeout):
             if req.method == "GET":
                 raise HTTPError(req.full_url, 503, "fake here", {}, io.BytesIO())
-            return io.BytesIO(b'{"places":[{"id":"p"}]}')
+            return io.BytesIO(b'{"places":[{"id":"p","displayName":{"text":"Shop"}}]}')
 
         http.side_effect = respond
         result = place_search.search("place", credentials=MOCK_KEYS)
@@ -496,6 +494,67 @@ class Transport(unittest.TestCase):
 
 @patch("place_search.providers.urlopen")
 class Redundancy(unittest.TestCase):
+    def test_transport_exception_cannot_discard_good_results(self, http):
+        def respond(req, timeout):
+            if req.method == "GET":
+                raise RuntimeError("private request details")
+            return io.BytesIO(
+                b'{"places":[{"id":"ok","displayName":{"text":"Station"}}]}'
+            )
+
+        http.side_effect = respond
+        result = place_search.search("station", credentials=MOCK_KEYS)
+        self.assertEqual(result["locations"][0]["id"], "ok")
+        self.assertIn("here request 0 failed", result["warnings"][0])
+        self.assertNotIn("private", json.dumps(result))
+        http.side_effect = RuntimeError("private request details")
+        with self.assertRaises(place_search.SearchError) as ctx:
+            place_search.search("station", credentials=MOCK_KEYS)
+        self.assertNotIn("private", str(ctx.exception))
+
+    def test_bad_rows_do_not_hide_valid_neighbours(self, http):
+        here = {
+            "items": [
+                {
+                    "id": "bad_lat",
+                    "title": "Invalid",
+                    "position": {"lat": 92, "lng": 0},
+                },
+                {
+                    "id": "bad_lon",
+                    "title": "Invalid",
+                    "position": {"lng": float("inf")},
+                },
+                {"id": "bad_code", "address": {"postalCode": ["MK6"]}},
+                {"id": "  ", "title": "Blank ID"},
+                {"id": True, "title": "Boolean ID"},
+                {"id": "empty"},
+                {"id": "h", "title": "Station"},
+            ],
+            "places": 3,
+        }
+        google = {
+            "places": [
+                {"id": "bad_types", "types": "not a list"},
+                {"id": "g", "displayName": {"text": "Museum"}},
+            ],
+            "items": [{"id": "wrong", "title": "Unexpected"}],
+        }
+        http.side_effect = lambda req, timeout: io.BytesIO(
+            json.dumps(here if req.method == "GET" else google).encode()
+        )
+        result = place_search.search("test", credentials=MOCK_KEYS, explain=True)
+        self.assertEqual([r["id"] for r in result["locations"]], ["g", "h"])
+        self.assertEqual([r["_count"] for r in result["locations"]], [1, 1])
+        self.assertEqual(len(result["warnings"]), 7)
+        json.dumps(result, allow_nan=False)
+
+    @patch("place_search.providers.Thread.start", side_effect=RuntimeError("busy"))
+    def test_worker_unavailable(self, _start, http):
+        with self.assertRaisesRegex(place_search.SearchError, "start a search worker"):
+            place_search.search("station", credentials=MOCK_KEYS)
+        http.assert_not_called()
+
     def test_each_provider_can_fail(self, http):
         for failed in ("google", "here"):
             for failure in (
@@ -512,8 +571,13 @@ class Redundancy(unittest.TestCase):
                         provider = "google" if req.method == "POST" else "here"
                         key = "places" if provider == "google" else "items"
                         if provider != failed:
+                            good = (
+                                {"title": "Shop"}
+                                if provider == "here"
+                                else {"displayName": {"text": "Shop"}}
+                            )
                             return io.BytesIO(
-                                json.dumps({key: [{"id": provider}]}).encode()
+                                json.dumps({key: [{"id": provider, **good}]}).encode()
                             )
                         if failure == "403":
                             raise HTTPError(
@@ -560,10 +624,86 @@ class Redundancy(unittest.TestCase):
         self.assertEqual(result, {"locations": [], "warnings": []})
 
     def test_auto_with_one_key(self, http):
-        http.return_value = io.BytesIO(b'{"items":[{"id":"H"}]}')
+        http.return_value = io.BytesIO(b'{"items":[{"id":"H","title":"Shop"}]}')
         result = place_search.search(
             "place", credentials={"ADDRESS_SYS_HERE_MAPS_API_KEY": "fake"}
         )
         self.assertEqual(http.call_count, 1)
         self.assertEqual(result["locations"][0]["id"], "H")
         self.assertEqual(result["warnings"], ["Only here is configured"])
+
+
+class InvalidInput(unittest.TestCase):
+    def test_cli_handles_restricted_output_and_deep_json(self):
+        fixture = {
+            "input": {"query": "test"},
+            "responses_by_request_index": {
+                "0": {"items": [{"id": "h", "title": "Café"}]}
+            },
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "replay.json"
+            command = [
+                sys.executable,
+                str(TRACE.parent / "find_a_place.py"),
+                "--replay",
+                str(path),
+            ]
+            path.write_text(json.dumps(fixture), encoding="utf-8")
+            result = subprocess.run(
+                command,
+                env={**os.environ, "PYTHONIOENCODING": "ascii"},
+                capture_output=True,
+                check=True,
+            )
+            self.assertEqual(
+                json.loads(result.stdout.decode("ascii"))[0]["post_title"], "Café"
+            )
+            path.write_text("[" * 2000 + "]" * 2000, encoding="utf-8")
+            error = subprocess.run(command, capture_output=True, check=False)
+            self.assertEqual(error.returncode, 1)
+            # JSON depth limits vary. A parser that accepts this nested list
+            # still rejects it as a replay because the root must be an object.
+            self.assertIn(
+                error.stderr.strip(),
+                (
+                    b"Search failed: Replay JSON is nested too deeply",
+                    b"Search failed: Replay requires an input object",
+                ),
+            )
+            self.assertNotIn(b"Traceback", error.stderr)
+
+    @patch("place_search.json.loads", side_effect=RecursionError)
+    def test_replay_reports_json_depth_error(self, loads):
+        with self.assertRaisesRegex(ValueError, "nested too deeply"):
+            place_search.replay(EXAMPLE)
+        loads.assert_called_once()
+
+    @patch("place_search.providers.urlopen")
+    def test_bad_replay_is_rejected_before_search(self, http):
+        for data in (
+            {},
+            {"input": {}},
+            {"input": {"query": "test"}, "responses_by_request_index": []},
+            {"input": {"query": "test", "search_bias": {"lat": 10**400, "lon": 0}}},
+            *(
+                {"input": {"query": "test"}, "responses_by_request_index": responses}
+                for responses in (
+                    {"00": {}},
+                    {"0": {}, 0: {}},
+                    {"2": {}},
+                    {"0": 1},
+                    {"1": {"places": "invalid"}},
+                )
+            ),
+        ):
+            with self.subTest(data=data), self.assertRaises((TypeError, ValueError)):
+                place_search.replay(data)
+        http.assert_not_called()
+
+    @patch("place_search.providers.urlopen")
+    def test_invalid_limit_never_reaches_provider(self, http):
+        for value in (-1, 2.5, True):
+            with self.subTest(limit=value), self.assertRaises(ValueError):
+                place_search.search("test", limit=value, credentials=MOCK_KEYS)
+        http.assert_not_called()

@@ -29,6 +29,7 @@ FIELDS = (
 EXTRA_FIELDS = ("formattedAddress", "plusCode")
 KEYS = {"here": "ADDRESS_SYS_HERE_MAPS_API_KEY", "google": "ADDRESS_SYS_PLACES_API_KEY"}
 REFERER = "ADDRESS_SYS_GOOGLE_REFERER"
+REFERER_BASE = "ADDRESS_SYS_GOOGLE_REFERER_BASE"
 BIAS_LAT = "ADDRESS_SYS_BIAS_LAT"
 BIAS_LNG = "ADDRESS_SYS_BIAS_LNG"
 DEFAULT_BIAS = {"lat": 52.042071, "lon": -0.758202}
@@ -37,9 +38,14 @@ TIMEOUT_MS = 1000
 
 
 def search_bias(bias: dict | None) -> dict:
+    if bias is not None and not isinstance(bias, dict):
+        raise ValueError("Expected a search centre with lat and lon")
     if not bias or bias.get("lat") is None or bias.get("lon") is None:
         return DEFAULT_BIAS.copy()
-    lat, lon = float(bias["lat"]), float(bias["lon"])
+    try:
+        lat, lon = float(bias["lat"]), float(bias["lon"])
+    except (ValueError, TypeError, OverflowError):
+        raise ValueError("Invalid latitude or longitude") from None
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         raise ValueError("Invalid latitude or longitude")
     return {"lat": lat, "lon": lon}
@@ -63,7 +69,7 @@ def configured_bias(config: dict) -> dict:
 
 
 def compress(text: str) -> str:
-    """gBooking::compress_value, used only to check for an existing MK query."""
+    """Build a lookup key to avoid duplicating an existing MK batch query."""
     value = (
         text.upper()
         .replace("N/A", "")
@@ -122,10 +128,14 @@ def plan(
     google_region="uk",
     google_metadata=False,
 ) -> list[SearchRequest]:
-    if not re.fullmatch(r"[a-zA-Z]{2}", google_region):
+    if not isinstance(google_region, str) or not re.fullmatch(
+        r"[a-zA-Z]{2}", google_region
+    ):
         raise ValueError("The Google region must be a two-letter code")
     bias = search_bias(bias)
     limit = 2 if limit is None or isinstance(query, dict) else limit
+    if type(limit) is not int or limit < 0:
+        raise ValueError("The result limit must be a non-negative integer")
     at = f"{bias['lat']:.15g},{bias['lon']:.15g}"
     fields = FIELDS + EXTRA_FIELDS if google_metadata else FIELDS
     mask = ",".join("places." + field for field in sorted(fields))
@@ -168,7 +178,7 @@ def plan(
 
 def settings(path: Path | None = None) -> dict:
     """Read only known settings. Environment wins. Never execute a file."""
-    known = {*KEYS.values(), REFERER, BIAS_LAT, BIAS_LNG}
+    known = {*KEYS.values(), REFERER, REFERER_BASE, BIAS_LAT, BIAS_LNG}
     data = {}
     if path and path.is_file():
         for line in path.read_text(encoding="utf-8").splitlines():
@@ -202,12 +212,14 @@ def _fetch(
         headers["X-Goog-Api-Key"] = key
         if credentials.get(REFERER):
             value = credentials[REFERER]
-            # Original gBooking stores only the suffix. Accept a complete URL too.
-            headers["Referer"] = (
-                value
-                if value.startswith(("https://", "http://"))
-                else "https://api.g-booking.com/" + value
-            )
+            if not value.startswith(("https://", "http://")):
+                base = credentials.get(REFERER_BASE, "")
+                if not base.startswith(("https://", "http://")):
+                    raise SearchError(
+                        f"Provide a full URL for {REFERER} or set {REFERER_BASE}"
+                    )
+                value = base.rstrip("/") + "/" + value.lstrip("/")
+            headers["Referer"] = value
         body = json.dumps(req.params).encode("utf-8")
     error = "request timed out"
     for _ in range(req.attempts):
@@ -273,8 +285,14 @@ def execute(
                 continue
             try:
                 value = _fetch(requests[i], credentials, deadline, cancelled[i])
-            except Exception as exc:  # noqa: BLE001 - forward worker exceptions to the caller
+            except SearchError as exc:
                 value = exc
+            except Exception as exc:  # noqa: BLE001 - isolate failures at the provider boundary
+                # A transport exception can contain the request URL. Keep the
+                # other provider's reply and expose only the exception class.
+                value = SearchError(
+                    f"unexpected provider failure ({type(exc).__name__})"
+                )
             finished.put((i, time.monotonic(), value))
 
     # A ThreadPoolExecutor joins blocked DNS/socket calls even at CLI shutdown.
@@ -282,8 +300,13 @@ def execute(
     pending = set(range(len(requests)))
     outcomes = {}
     try:
-        for _ in range(min(8, len(requests))):
-            Thread(target=worker, daemon=True).start()
+        for started in range(min(8, len(requests))):
+            try:
+                Thread(target=worker, daemon=True).start()
+            except RuntimeError:
+                if not started:
+                    raise SearchError("Could not start a search worker") from None
+                break  # The workers already running can drain the shared queue.
         while pending:
             end = min(cutoffs[requests[i].query] for i in pending)
             try:
@@ -320,8 +343,6 @@ def execute(
             error = "request timed out"
         elif isinstance(value, SearchError):
             error = str(value)
-        elif isinstance(value, Exception):
-            raise value
         else:
             responses[i] = value
             continue

@@ -1,4 +1,4 @@
-"""Map Google and HERE rows to the Perl record shape before merging."""
+"""Convert Google and HERE results to a common address format before merging."""
 
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ _POSTCODES = [
 
 
 def distance_m(a: dict, b: dict) -> int:
-    """Match geo.pm's sentinel and truncation, using GIS::Distance 0.20's radius."""
+    """Return whole metres, or 1,000,000 if either position is incomplete."""
     coords = (a.get("lat"), a.get("lon"), b.get("lat"), b.get("lon"))
     if None in coords:
         return 1_000_000
@@ -92,8 +92,8 @@ def postcode_components(loc: dict) -> tuple[str, ...] | None:
     score = loc["_post_code"]["score"]
     if not score:
         return None
-    # Preserve the Perl suffix scorer, but do not copy a suffix of arbitrary
-    # text. Separate district and sector so MK6 cannot be extended to MK60.
+    # A suffix can score for display, but only a complete field can be copied.
+    # Separate district and sector so MK6 cannot be extended to MK60.
     match = _POSTCODES[score - 1].fullmatch(str(value).upper())
     return match.groups() if match else None
 
@@ -195,19 +195,14 @@ def here(place: dict) -> dict:
     if district is not None and district != town:
         loc["post_district"] = district
         code = loc["post_code"]
-        if code is not None:
-            # Perl interpolates the district as a pattern. Fall back for malformed patterns.
-            try:
-                matches = re.search("^" + district, code)
-            except re.error:
-                matches = code.startswith(district)
-            if matches:
-                loc["post_district"] = None
+        # HERE can repeat a postcode district such as MK6 in the district field.
+        if code is not None and code.startswith(district):
+            loc["post_district"] = None
     return loc
 
 
 def _join(items, separator=", "):
-    # Perl's grep { $_ } drops "0" as well as empty and undefined values.
+    # Omit zero placeholders and empty components from display addresses.
     return separator.join(str(item) for item in items if item and item != "0")
 
 
@@ -257,29 +252,62 @@ def render_addresses(loc: dict) -> None:
     loc["_short_address"] = _join(short)
 
 
+def _validate_location(loc: dict) -> None:
+    """Reject a malformed candidate without losing valid neighbours."""
+    for key, bound in (("lat", 90), ("lon", 180)):
+        value = loc[key]
+        if value is not None:
+            if isinstance(value, bool) or not -bound <= float(value) <= bound:
+                raise ValueError("Invalid coordinates")
+            loc[key] = float(value)
+    kinds = loc.get("types")
+    if kinds is not None and (
+        not isinstance(kinds, list)
+        or any(kind is not None and not isinstance(kind, str) for kind in kinds)
+    ):
+        raise ValueError("Invalid place types")
+    for key, value in loc.items():
+        if value is None or key in ("id", "lat", "lon", "types"):
+            continue
+        if key == "post_street_no" and type(value) is int:
+            continue
+        if not isinstance(value, str):
+            raise TypeError("Invalid address component")
+
+
 def normalize(
     requests, responses: dict, bias: dict, warnings: list | None = None
 ) -> list[dict]:
     """Response keys are zero-based request indices. Process Google before HERE."""
     rows = []
-    for field, parser, source in (
-        ("places", google, "google_maps"),
-        ("items", here, "here_maps"),
+    for provider, field, parser, source in (
+        ("google", "places", google, "google_maps"),
+        ("here", "items", here, "here_maps"),
     ):
         for index in sorted(responses, key=int):
             req = requests[int(index)]
-            position = 0
-            for source_index, place in enumerate(
-                (responses[index] or {}).get(field) or [], 1
+            if req.provider != provider:
+                continue
+            payload = responses[index]
+            if not isinstance(payload, dict) or not isinstance(
+                payload.get(field, []), list
             ):
+                raise TypeError(
+                    f"Invalid {provider} response {index}. Expected an object with a '{field}' list"
+                )
+            position = 0
+            for source_index, place in enumerate(payload.get(field, []), 1):
                 if isinstance(place, dict) and place.get("id") is None:
                     continue
                 try:
-                    if not isinstance(place, dict) or not isinstance(
-                        place["id"], (int, str)
+                    if (
+                        not isinstance(place, dict)
+                        or type(place["id"]) not in (int, str)
+                        or not str(place["id"]).strip()
                     ):
                         raise TypeError("Invalid provider row")
                     loc = parser(place)
+                    _validate_location(loc)
                     metres = distance_m(bias, loc)
                     loc.update(
                         _position=position + 1,
@@ -290,6 +318,10 @@ def normalize(
                         _post_code=postcode(loc.get("post_code")),
                     )
                     addresses(loc)
+                    if not loc["_address"].strip() and (
+                        loc["lat"] is None or loc["lon"] is None
+                    ):
+                        raise ValueError("No address or position")
                 except (
                     ValueError,
                     TypeError,
@@ -297,6 +329,7 @@ def normalize(
                     KeyError,
                     IndexError,
                     OverflowError,
+                    RecursionError,
                 ):
                     if warnings is None:
                         raise

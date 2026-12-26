@@ -23,6 +23,16 @@ def example():
     return ROOT / path
 
 
+def write_json(value):
+    """Keep Unicode readable and use JSON escapes on restricted output streams."""
+    text = json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False)
+    try:
+        text.encode(sys.stdout.encoding or "utf-8")
+    except UnicodeEncodeError:
+        text = json.dumps(value, indent=2, ensure_ascii=True, allow_nan=False)
+    print(text)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -58,12 +68,12 @@ def main(argv=None):
     parser.add_argument(
         "--google-region",
         metavar="CODE",
-        help="Override the original uk region code, e.g. GB",
+        help="Google region hint, e.g. GB (default uk)",
     )
     parser.add_argument(
         "--google-metadata",
         action="store_true",
-        help="Also request the original Google formatted address and plus code",
+        help="Also request Google's formatted address and plus code",
     )
     parser.add_argument(
         "--dry-run",
@@ -123,14 +133,11 @@ def main(argv=None):
             )
         for warning in result["warnings"]:
             print(f"Warning: {warning}", file=sys.stderr)
-        print(
-            json.dumps(
-                result if args.explain or args.dry_run else result["locations"],
-                indent=2,
-                ensure_ascii=False,
-            )
-        )
+        write_json(result if args.explain or args.dry_run else result["locations"])
         return 0
+    except RecursionError:
+        print("Search failed: JSON is nested too deeply", file=sys.stderr)
+        return 1
     except (
         SearchError,
         OSError,
@@ -138,6 +145,7 @@ def main(argv=None):
         KeyError,
         TypeError,
         AttributeError,
+        OverflowError,
     ) as exc:
         print(f"Search failed: {exc}", file=sys.stderr)
         return 1

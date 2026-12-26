@@ -1,11 +1,10 @@
 {
-  "client_argument": 30,
   "description": "Synthetic offline example. All names, addresses, coordinates and IDs are test inputs. No live API results.",
   "expected_after_merge": [
     {
       "Z_original_add": "Perran Road, Example Park, Milton Keynes MK6, UK",
       "_address": "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom",
-      "_address_no_title": "Perran Road, Example Park, Milton Keynes, MK6, United Kingdom",
+      "_address_no_title": "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom",
       "_count": 2,
       "_other_addr": [
         "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom"
@@ -14,8 +13,8 @@
       "_post_code": {
         "part_1": "MK",
         "part_2": "6",
-        "part_3": "",
-        "score": 1
+        "part_3": "1AA",
+        "score": 3
       },
       "_search_ref": [
         "cmd_line",
@@ -34,7 +33,7 @@
       "km_from_bias": 0.111,
       "lat": 52.043071,
       "lon": -0.758202,
-      "post_code": "MK6",
+      "post_code": "MK6 1AA",
       "post_country": "United Kingdom",
       "post_district": "Example Park",
       "post_route": "Perran Road",
@@ -199,32 +198,31 @@
       ]
     }
   ],
-  "expected_queue": [
+  "expected_requests": [
     {
-      "BIAS": 0,
-      "JSON": 1,
-      "QUERY": "27 perran ",
-      "REF": "cmd_line",
-      "data": null,
+      "attempts": 3,
+      "augmented": false,
       "headers": {},
       "method": "GET",
-      "retry": 3,
-      "time_out": 10,
-      "url": "https://discover.search.hereapi.com/v1/discover",
-      "url_data": {
-        "apiKey": "<fake-here-key>",
+      "params": {
         "at": "52.042071,-0.758202",
         "limit": 2,
         "q": "27 PERRAN "
-      }
+      },
+      "provider": "here",
+      "query": "27 perran ",
+      "reference": "cmd_line",
+      "timeout": 1.0,
+      "url": "https://discover.search.hereapi.com/v1/discover"
     },
     {
-      "BIAS": 0,
-      "GOOGLE": "google_gbook",
-      "JSON": 1,
-      "QUERY": "27 perran ",
-      "REF": "cmd_line",
-      "data": {
+      "attempts": 3,
+      "augmented": false,
+      "headers": {
+        "X-Goog-FieldMask": "places.addressComponents,places.displayName,places.id,places.location,places.types"
+      },
+      "method": "POST",
+      "params": {
         "languageCode": "en-GB",
         "locationBias": {
           "circle": {
@@ -235,22 +233,18 @@
             "radius": 5000
           }
         },
-        "maxResultCount": 2,
+        "pageSize": 2,
         "regionCode": "uk",
         "textQuery": "27 PERRAN "
       },
-      "headers": {
-        "X-Goog-FieldMask": "places.addressComponents,places.adrFormatAddress,places.businessStatus,places.displayName,places.formattedAddress,places.googleMapsUri,places.iconBackgroundColor,places.iconMaskBaseUri,places.id,places.location,places.plusCode,places.types,places.utcOffsetMinutes,places.viewport"
-      },
-      "method": "POST",
-      "retry": 3,
-      "time_out": 10,
-      "url": "https://places.googleapis.com/v1/places:searchText",
-      "url_data": null
+      "provider": "google",
+      "query": "27 perran ",
+      "reference": "cmd_line",
+      "timeout": 1.0,
+      "url": "https://places.googleapis.com/v1/places:searchText"
     }
   ],
   "input": {
-    "context": null,
     "query": "27 perran ",
     "result_limit": null,
     "search_bias": null
@@ -364,17 +358,5 @@
         }
       ]
     }
-  },
-  "test_doubles": {
-    "distance_meters_before_truncation": {
-      "G1 to G2": 100.085487,
-      "G1 to H1": 22.241219,
-      "G2 to H1": 77.844268,
-      "bias to G1": 111.206097,
-      "bias to G2": 211.291584,
-      "bias to H1": 133.447316
-    },
-    "here_key": "<fake-here-key>",
-    "matcher": "Use the first three pairs in matcher-examples.json. Raw scores come from StringMatcher.pm using Set::Similarity 0.027."
   }
 }

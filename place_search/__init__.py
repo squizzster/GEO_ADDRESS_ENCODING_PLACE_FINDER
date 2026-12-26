@@ -59,10 +59,12 @@ def search(
     explain: bool = False,
     dry_run: bool = False,
 ) -> dict:
-    """Live lookup. A dict of {key: {text: str}} selects the Perl batch path."""
+    """Look up a single query or a batch of {key: {text: str}} entries."""
     if provider not in ("auto", "both", *KEYS):
         raise ValueError("Unknown provider")
     credentials = settings() if credentials is None else credentials
+    if not isinstance(credentials, dict):
+        raise TypeError("Expected a dictionary of provider settings")
     bias = configured_bias(credentials) if bias is None else search_bias(bias)
     providers = list(KEYS) if provider in ("auto", "both") else [provider]
     missing = [name for name in providers if not credentials.get(KEYS[name])]
@@ -112,7 +114,7 @@ def search(
 
     def has_matches(index, payload):
         # Empty and malformed replies must not shorten the other provider's wait.
-        # The final pass emits warnings once and preserves the Perl provider order.
+        # The final pass emits warnings once and processes Google before HERE.
         return bool(normalize(requests, {index: payload}, bias, []))
 
     responses, warnings = execute(requests, credentials, has_matches)
@@ -123,12 +125,19 @@ def search(
 
 def replay(path: str | Path | dict, *, explain: bool = False) -> dict:
     """Replay input and raw provider bodies only. Never load keys or open a connection."""
-    fixture = (
-        path
-        if isinstance(path, dict)
-        else json.loads(Path(path).read_text(encoding="utf-8"))
-    )
+    try:
+        fixture = (
+            path
+            if isinstance(path, dict)
+            else json.loads(Path(path).read_text(encoding="utf-8"))
+        )
+    except RecursionError:
+        raise ValueError("Replay JSON is nested too deeply") from None
+    if not isinstance(fixture, dict) or not isinstance(fixture.get("input"), dict):
+        raise TypeError("Replay requires an input object")
     args = fixture["input"]
+    if not isinstance(args.get("query"), (str, dict)):
+        raise TypeError("Replay requires input.query as text or a batch object")
     bias = search_bias(args.get("search_bias"))
     requests = plan(
         args["query"],
@@ -136,9 +145,17 @@ def replay(path: str | Path | dict, *, explain: bool = False) -> dict:
         args.get("result_limit"),
         google_region=args.get("google_region", "uk"),
     )
-    responses = fixture["responses_by_request_index"]
-    if not isinstance(responses, dict) or any(
-        not 0 <= int(k) < len(requests) for k in responses
-    ):
-        raise ValueError("Responses must be keyed by zero-based request index")
+    raw = fixture.get("responses_by_request_index")
+    if not isinstance(raw, dict):
+        raise TypeError("Replay requires a responses_by_request_index object")
+    responses = {}
+    for key, payload in raw.items():
+        # Accept JSON string keys and in-memory integer keys, without aliases
+        # like 0 and "00" that would process the same request twice.
+        if not str(key).isascii() or not str(key).isdecimal():
+            raise ValueError("Responses must be keyed by zero-based request index")
+        index = int(key)
+        if index >= len(requests) or str(index) != str(key) or index in responses:
+            raise ValueError("Invalid or duplicate response index")
+        responses[index] = payload
     return _finish(requests, responses, bias, explain, [])

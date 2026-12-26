@@ -87,7 +87,7 @@ class Deadlines(unittest.TestCase):
     @patch.object(providers, "PARTIAL_AFTER_MS", 50)
     def test_no_early_cutoff_for_empty_or_malformed_rows(self):
         self.delays["POST", "PLACE"] = 0.13
-        for rows in ([], [{"id": "bad", "position": "invalid"}]):
+        for rows in ([], [{"id": "bad", "position": "invalid"}], [{"id": "id-only"}]):
             with self.subTest(rows=rows):
                 self.replies["GET"] = {"items": rows}
                 result = self.run_lookup()

@@ -1,12 +1,12 @@
 # Geo address and place finder
 
-Search for a street, numbered address, landmark or business with Google Places and HERE. The program returns an ordered JSON array, combines likely duplicates and records which providers contributed to each result.
+A standalone Python script for finding streets, numbered addresses, landmarks and businesses with Google Places and HERE. It returns an ordered JSON array, combines likely duplicates and records which providers contributed to each result.
 
 **[Download the standalone Python file](https://raw.githubusercontent.com/squizzster/GEO_ADDRESS_ENCODING_PLACE_FINDER/main/find_a_place.pyz)** · Python 3.9 or newer · Standard library only
 
 ## Try it offline
 
-Save `find_a_place.pyz` and run it with Python. The file contains the whole program and a synthetic example. The demo needs no keys or network access.
+Save `find_a_place.pyz` and run it with Python. This one file contains the whole program and a synthetic example. The demo needs no keys or network access.
 
 ```sh
 python3 find_a_place.pyz --demo
@@ -33,13 +33,14 @@ Supply your own credentials for one or both providers. Use environment variables
 | --- | --- |
 | `ADDRESS_SYS_HERE_MAPS_API_KEY` | HERE Discover key |
 | `ADDRESS_SYS_PLACES_API_KEY` | Google Places Text Search (New) key |
-| `ADDRESS_SYS_GOOGLE_REFERER` | Optional HTTP Referer for the Google key. Supply the full permitted URL if required. |
+| `ADDRESS_SYS_GOOGLE_REFERER` | Optional HTTP Referer for the Google key. Use the full permitted URL if required. |
+| `ADDRESS_SYS_GOOGLE_REFERER_BASE` | Only needed when the Referer setting contains a path. The script prepends this base URL to that path. A full Referer URL takes priority. |
 | `ADDRESS_SYS_BIAS_LAT` | Optional search centre latitude in decimal degrees, from −90 to 90 |
 | `ADDRESS_SYS_BIAS_LNG` | Optional search centre longitude in decimal degrees, from −180 to 180 |
 
 Keep credentials, private queries and saved provider replies out of Git. This repository ignores `.env` and `replays/`. The included examples and tests use invented data and dummy credentials. The standalone build reads only the packaged Python files and the synthetic demo.
 
-Live requests can incur provider charges. Check the planned calls and Google field mask with `--dry-run` before searching. The preview omits credentials. The program has no response cache.
+Live requests can incur provider charges. Check the planned calls and Google field mask with `--dry-run` before searching. The preview omits credentials. Each live search sends new requests.
 
 ```sh
 python3 find_a_place.pyz "peace pagoda" --dry-run
@@ -50,7 +51,7 @@ python3 find_a_place.pyz "Perran Avenue" --provider here
 python3 find_a_place.pyz --help
 ```
 
-Omitting the query runs the example text `27 perran ` as a **live search** unless you select an offline option.
+Omitting the query runs the example text `27 perran ` as a **live search** unless you select an offline option. The default limit is two results per provider. A negative limit is rejected before any provider call. Use `--google-region GB` to override the default Google region hint (`uk`). The optional `--google-metadata` requests the provider's formatted address and plus code in addition to the five standard fields.
 
 ### Set the search centre
 
@@ -66,7 +67,7 @@ An explicit `--bias LAT LON` or Python `bias={"lat": 51.5, "lon": -0.125}` takes
 
 ## How to interpret results
 
-By default, each provider can return two candidates. A single lookup sends the uppercased search text, with no appended town. Google requires at least two characters. `--provider auto` uses the available keys. You can explicitly select `google`, `here` or `both`.
+A single lookup uppercases the text and preserves any whitespace in a quoted query. Google requires at least two characters. `--provider auto` uses the available keys. You can explicitly select `google`, `here` or `both`.
 
 1. Google and HERE run concurrently. Google candidates are processed first, preserving each provider's order.
 2. Each candidate gets a consistent address format, a postcode precision score and a straight-line distance from the search centre.
@@ -77,13 +78,15 @@ By default, each provider can return two candidates. A single lookup sends the u
 | --- | --- |
 | `_address`, `_short_address`, `_address_no_title` | Three display formats for the selected address |
 | `post_code`, `_post_code` | Supplied postcode and its parsed components. An absent postcode may be omitted or null. |
-| `lat`, `lon`, `km_from_bias` | Coordinates and distance in kilometres |
-| `_position` | Original rank within the provider's response |
+| `lat`, `lon`, `km_from_bias` | Coordinates and straight-line distance in kilometres. If either coordinate is missing, the distance field uses the placeholder `1000`. Check the coordinates before using the distance. |
+| `_position` | One-based position among usable rows in that provider response |
 | `_source`, `_count`, `_other_addr` | Contributing sources, number of occurrences and alternative addresses. One provider can contribute multiple occurrences. |
+
+For a named place, `_short_address` uses the title and postcode. For a street address it uses the house number and road, district or town, and postcode. It keeps the road name as supplied, so `Perran Avenue` stays `Perran Avenue`.
 
 ### Duplicate detection and postcode completion
 
-A candidate can join an existing group when its entire address is a literal prefix of the retained comparison address, the two points are within 49 whole metres, or address similarity exceeds 84.5%. A second text check accepts matching full postcodes with a secondary score of at least 0.750 and separation under 150 metres. See [the matching code](place_search/matching.py) for the exact formulas.
+A candidate can join an existing group when its non-empty address is a literal prefix of the retained comparison address, the two points are within 49 whole metres, or address similarity exceeds 84.5%. A second text check accepts matching full postcodes with a secondary score of at least 0.750 and separation under 150 metres. Blank addresses cannot establish a text match. See [the matching code](place_search/matching.py) for the exact formulas.
 
 A postcode can improve only when the candidate offers more detail and the unrounded similarity to the displayed address is **at least 90%**. Conflicting known streets, house numbers or postcode components block the update. The four precision levels are missing (0), district such as `MK6` (1), sector such as `MK6 2` (2) and full postcode such as `MK6 2DE` (3). The program never guesses missing postcode characters.
 
@@ -101,7 +104,9 @@ Both deadlines start when provider work begins. The program returns as soon as a
 
 Errors, empty responses and malformed rows do not trigger the early cutoff. Transient failures can make up to three attempts within the same time budget. A blocked network operation may finish in the background. Interpreter startup, final merging and output take additional time.
 
-Warnings go to standard error. A successful response with no matches produces `[]`. If all requests fail, the command exits with status 1. Invalid command syntax exits with status 2.
+If one provider fails, the other provider's valid results are still returned. Each candidate needs a non-blank ID and either a usable address or a complete coordinate pair. Out-of-range or non-finite coordinates and malformed address fields cause that row to be skipped. Use `--explain` to check which requests returned, which rows survived and why a postcode was updated or kept.
+
+The CLI writes JSON to standard output and warnings to standard error. A successful response with no usable matches produces `[]`. If all requests fail or an input file cannot be processed, the command reports the error and exits with status 1. Invalid command syntax exits with status 2.
 
 ## Use the Python source
 
@@ -126,10 +131,12 @@ plan = search("Milton Keynes Central", dry_run=True)
 print(plan["planned_calls"])
 ```
 
-The Python `search()` function reads environment variables or an explicitly supplied credentials dictionary. The command-line entry point also loads a neighbouring `.env` file. A normal Python call returns a dictionary with `locations` and `warnings`. The CLI prints the locations array by default.
+The Python `search()` function reads environment variables or an explicitly supplied credentials dictionary. The command-line entry point also loads a neighbouring `.env` file. To load that file from Python, import `settings` from `place_search.providers` and pass `credentials=settings(Path(".env"))` using `pathlib.Path`.
+
+A normal Python call returns a dictionary with `locations` and `warnings`. Use `place_search.SearchError` to handle missing provider settings or failure of every request. Invalid inputs can raise `ValueError` or `TypeError`, and file operations can raise `OSError`.
 
 ### Batch and replay
 
-`--batch queries.json` accepts a JSON object such as `{"PERRAN": {"text": "Perran Avenue"}}`. It can add a second query ending in `, MK` for each input, with a limit of two results per provider. Use `--dry-run` to count calls. Each query text has its own early-return decision. The batch shares a one-second deadline and up to eight workers, so large batches may leave requests unstarted.
+`--batch queries.json` accepts a JSON object such as `{"PERRAN": {"text": "Perran Avenue"}}`. It can add a second query ending in `, MK` for each input, with a limit of two results per provider. This suffix stays the same even if you change the search centre. Use `--dry-run` to count calls. Each query text has its own early-return decision. The batch shares a one-second deadline and up to eight workers, so large batches may leave requests unstarted.
 
-`--replay trace/place-search-example.json` uses the [example fixture](trace/place-search-example.json) offline. Replay reads only `input` and `responses_by_request_index`. The latter maps zero-based request indices to provider response bodies. Omit failed requests without renumbering the rest. Keep authenticated URLs and request headers out of replay files.
+`--replay trace/place-search-example.json` uses the [example fixture](trace/place-search-example.json) offline. Replay reads only `input` and `responses_by_request_index`. The latter maps zero-based request indices to provider response bodies. With both providers enabled, request `0` is HERE (`items`) and request `1` is Google (`places`). Use the exact request indices and omit failed requests without renumbering the rest. Keep authenticated URLs and request headers out of replay files.

@@ -17,7 +17,7 @@ def clean(text: str) -> str:
 
 
 def grams(text: str, width: int) -> set[str]:
-    # Perl's ||= treats literal "0" as false. A short input is one token.
+    # Treat a lone "0" as a placeholder. A short input is one token.
     if text == "0":
         text = ""
     if len(text) < width:
@@ -53,7 +53,8 @@ def compare(existing: dict, candidate: dict) -> dict:
     a, b = clean(left), clean(right)
     two = metrics(a, b, 2)
     first = primary(two)
-    prefix = left.startswith(right)
+    # Missing text and two empty token sets cannot establish place identity.
+    prefix = bool(right.strip()) and left.startswith(right)
     full = existing["_post_code"]["score"] == 3
     same_code = (
         candidate.get("post_code") is not None
@@ -67,7 +68,7 @@ def compare(existing: dict, candidate: dict) -> dict:
         reasons.append("address_prefix")
     if d <= 49:
         reasons.append("within_49m")
-    if first > 0.845:
+    if a and b and first > 0.845:
         reasons.append("strong_text")
     if second is not None and second >= 0.75 and d < 150:
         reasons.append("full_postcode_and_overlap")
@@ -113,7 +114,7 @@ def _enrich_postcode(kept: dict, candidate: dict, similarity: float) -> str:
 
     kept["post_code"] = candidate["post_code"]
     kept["_post_code"] = candidate["_post_code"].copy()
-    # Preserve the original house-number completion without erasing a known number.
+    # Only fill a missing number when both street names agree.
     if number in (None, "") and incoming not in (None, "") and road and road == other:
         kept["post_street_no"] = incoming
     render_addresses(kept)
@@ -154,8 +155,8 @@ def merge(locations: list[dict], *, trace: list | None = None) -> list[dict]:
             else:
                 decision["postcode_action"] = "no_improvement"
 
-            # The original grouping rule compares later candidates against the
-            # latest address that beats the first row's original postcode score.
+            # Compare later candidates against the latest address whose postcode
+            # is more precise than the first row's, independently of the display.
             if score > reference["_post_code"]["score"]:
                 reference["_address"] = row["_address"]
             kept.setdefault("_other_addr", []).append(row["_address"])

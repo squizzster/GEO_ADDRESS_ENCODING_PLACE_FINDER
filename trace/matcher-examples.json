@@ -1,5 +1,5 @@
 {
-   "notes" : "Scores measured with the original StringMatcher methods and Set::Similarity 0.027 on synthetic addresses. Both scores are recorded for comparison even when the live code would skip the second.",
+   "notes" : "Expected similarity scores for synthetic address pairs. Both scores are included for testing even when a search would skip the second.",
    "pairs" : [
       {
          "candidate" : "Example Central Train Station, Milton Keynes, MK6 1ZZ, United Kingdom",
