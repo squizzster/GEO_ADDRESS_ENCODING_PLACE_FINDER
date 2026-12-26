@@ -1,0 +1,27 @@
+# Local credentials and shell settings
+.env
+.env.*
+.envrc
+.bashrc
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
+secrets/
+
+# Local Python environments and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local queries, provider responses and logs
+queries.json
+replays/
+*.log

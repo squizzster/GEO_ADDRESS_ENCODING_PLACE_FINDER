@@ -1,0 +1,309 @@
+"""Map Google and HERE rows to the Perl record shape before merging."""
+
+from __future__ import annotations
+
+import math
+import re
+
+ABBREVIATIONS = {
+    "St": "Street",
+    "Rd": "Road",
+    "Dr": "Drive",
+    "Ct": "Court",
+    "Ln": "Lane",
+    "Ave": "Avenue",
+    "Blvd": "Boulevard",
+    "Pl": "Place",
+    "Ter": "Terrace",
+    "Cir": "Circle",
+    "Wy": "Way",
+    "Hwy": "Highway",
+    "Fwy": "Freeway",
+    "Aly": "Alley",
+    "Cres": "Crescent",
+    "Trl": "Trail",
+    "Pth": "Path",
+    "Wk": "Walk",
+    "Lp": "Loop",
+    "Cl": "Close",
+    "Esp": "Esplanade",
+    "Mw": "Mews",
+    "Rue": "Rue",
+    "Stra": "Stravenue",
+    "Qy": "Quay",
+    "Byw": "Byway",
+    "Pmd": "Promenade",
+    "Pkwy": "Parkway",
+    "Arc": "Arcade",
+    "Prd": "Parade",
+    "Crr": "Corridor",
+    "Cds": "Cul-de-Sac",
+    "Acc": "Access Road",
+}
+FACILITIES = {
+    "train_station": "Train Station",
+    "Railway Station": "Train Station",
+    "bus_station": "Bus Station",
+    "Bus Station": "Bus Station",
+    "Airport": "Airport",
+    "Hotel": "Hotel",
+}
+# Ordered suffix tests, deliberately without a start anchor or a strip().
+_OUTWARD = r"([A-Z]{1,2})([0-9]{1,2})([A-Z]?)"
+_POSTCODES = [
+    re.compile(_OUTWARD + tail + "$", re.IGNORECASE | re.ASCII)
+    for tail in ("", r" ?([0-9])", r" ?([0-9])([A-Z]{2})")
+]
+
+
+def distance_m(a: dict, b: dict) -> int:
+    """Match geo.pm's sentinel and truncation, using GIS::Distance 0.20's radius."""
+    coords = (a.get("lat"), a.get("lon"), b.get("lat"), b.get("lon"))
+    if None in coords:
+        return 1_000_000
+    lat1, lon1, lat2, lon2 = (math.radians(float(x)) for x in coords)
+    h = (
+        math.sin((lat2 - lat1) / 2) ** 2
+        + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    )
+    return int(6371.64 * (2 * math.atan2(math.sqrt(h), math.sqrt(abs(1 - h)))) * 1000)
+
+
+def postcode(value: str | None) -> dict:
+    if value:
+        for score, pattern in enumerate(_POSTCODES, 1):
+            match = pattern.search(str(value))
+            if match:
+                first, second, *rest = match.groups()
+                return {
+                    "score": score,
+                    "part_1": first,
+                    "part_2": second,
+                    "part_3": "".join(rest),
+                }
+    return {"score": 0, "part_1": None, "part_2": None, "part_3": None}
+
+
+def postcode_components(loc: dict) -> tuple[str, ...] | None:
+    """Check the entire supplied code before transferring it to another result."""
+    value = loc.get("post_code")
+    if value is None or value == "":
+        return ()
+    score = loc["_post_code"]["score"]
+    if not score:
+        return None
+    # Preserve the Perl suffix scorer, but do not copy a suffix of arbitrary
+    # text. Separate district and sector so MK6 cannot be extended to MK60.
+    match = _POSTCODES[score - 1].fullmatch(str(value).upper())
+    return match.groups() if match else None
+
+
+def expand(text: str | None) -> str | None:
+    if text is not None:
+        for abbreviation, name in ABBREVIATIONS.items():
+            text = re.sub(r"\b" + re.escape(abbreviation) + r"\.?\b", name, text)
+    return text
+
+
+def google(place: dict) -> dict:
+    components = {}
+    for component in place.get("addressComponents") or []:
+        kinds = component.get("types") or []
+        if kinds:
+            components[kinds[0]] = component.get("longText")
+    position = place.get("location") or {}
+    kinds = place.get("types")
+    loc = {
+        "id": place["id"],
+        "lat": position.get("latitude"),
+        "lon": position.get("longitude"),
+        "Z_original_add": expand(place.get("formattedAddress")),
+        "post_country": components.get("country"),
+        "post_street_no": components.get("street_number"),
+        "types": kinds,
+        "type": kinds[0] if kinds else None,
+    }
+    title = (place.get("displayName") or {}).get("text")
+    if title is not None:
+        loc["post_title"] = expand(title)
+    plus = (place.get("plusCode") or {}).get("globalCode")
+    if plus is not None:
+        loc["plus_code"] = plus
+    # Later defined components override earlier fallbacks, even when empty.
+    for source, key in (
+        ("postal_code_prefix", "post_code"),
+        ("postal_code", "post_code"),
+        ("postal_town", "post_town"),
+        ("premise", "post_district"),
+        ("locality", "post_district"),
+        ("route", "post_route"),
+        ("administrative_area_level_1", "post_admin_1"),
+        ("administrative_area_level_2", "post_admin_2"),
+    ):
+        if components.get(source) is not None:
+            loc[key] = components[source]
+    town, county = loc.get("post_town"), loc.get("post_admin_2")
+    if county is not None and town is not None:
+        if town == county:
+            loc["post_admin_2"] = None
+        elif loc.get("post_district") is None:
+            loc.update(post_district=town, post_town=county, post_admin_2=None)
+    number, road = loc.get("post_street_no"), loc.get("post_route")
+    if road is not None and (
+        loc.get("post_title") == road
+        or (number is not None and loc.get("post_title") == f"{number} {road}")
+    ):
+        loc["post_title"] = None
+    if loc.get("post_district") is not None and loc["post_district"] == loc.get(
+        "post_town"
+    ):
+        loc["post_district"] = None
+    return loc
+
+
+def here(place: dict) -> dict:
+    address = place.get("address") or {}
+    position = place.get("position") or {}
+    title, district = place.get("title"), address.get("district")
+    if title == address.get("label"):
+        title = None
+    if title == district:
+        district = None
+    town = address.get("city")
+    if town is None:
+        town = district
+    categories = [cat.get("name") for cat in place.get("categories") or []]
+    result_type = place.get("resultType")
+    kind = categories[0] if categories and categories[0] is not None else result_type
+    loc = {
+        "id": place["id"],
+        "lat": position.get("lat"),
+        "lon": position.get("lng"),
+        "Z_original_add": address.get("label"),
+        "post_title": title,
+        "post_code": address.get("postalCode"),
+        "post_town": town,
+        "post_street_no": address.get("houseNumber"),
+        "post_admin_1": address.get("state"),
+        "post_admin_2": address.get("county"),
+        "post_route": address.get("street"),
+        "post_country": address.get("countryName"),
+        "plus_code": None,
+        "type": kind,
+        "types": categories + [result_type],
+    }
+    if district is not None and district != town:
+        loc["post_district"] = district
+        code = loc["post_code"]
+        if code is not None:
+            # Perl interpolates the district as a pattern. Fall back for malformed patterns.
+            try:
+                matches = re.search("^" + district, code)
+            except re.error:
+                matches = code.startswith(district)
+            if matches:
+                loc["post_district"] = None
+    return loc
+
+
+def _join(items, separator=", "):
+    # Perl's grep { $_ } drops "0" as well as empty and undefined values.
+    return separator.join(str(item) for item in items if item and item != "0")
+
+
+def addresses(loc: dict) -> None:
+    title, town, district = (
+        loc.get(k) for k in ("post_title", "post_town", "post_district")
+    )
+    if title is not None and title in (town, district):
+        title = loc["post_title"] = None
+    facility = FACILITIES.get(loc.get("type"))
+    if facility:
+        loc["type"] = facility.lower().replace(" ", "_")
+        if title is None:
+            name = district if district is not None else town
+            if name is not None:
+                title = f"{name} {facility}"
+        elif not re.search(r"\b" + facility + r"\b", title, re.IGNORECASE):
+            title += " " + facility
+    if title is not None:
+        title = loc["post_title"] = re.sub(r"\s{2,}", " ", title)
+    render_addresses(loc)
+
+
+def render_addresses(loc: dict) -> None:
+    """Rebuild the three display strings without changing place identity."""
+    title, town, district = (
+        loc.get(k) for k in ("post_title", "post_town", "post_district")
+    )
+    street = _join([loc.get("post_street_no"), loc.get("post_route")], " ")
+    street = re.sub(r"\s{2,}", " ", street)
+    code = loc.get("post_code")
+    parts = [
+        v
+        for v in (title, street, district, town, code, loc.get("post_country"))
+        if v is not None and v != ""
+    ]
+    long = _join(parts)
+    for _ in range(2):
+        long = re.sub(r"([^,]+),\s+\1", r"\1", long)
+    loc["_address"] = long
+    loc["_address_no_title"] = _join(parts[1:] if title is not None else parts)
+    short = (
+        [title, code]
+        if title is not None
+        else [street, district if district is not None else town, code]
+    )
+    loc["_short_address"] = _join(short)
+
+
+def normalize(
+    requests, responses: dict, bias: dict, warnings: list | None = None
+) -> list[dict]:
+    """Response keys are zero-based request indices. Process Google before HERE."""
+    rows = []
+    for field, parser, source in (
+        ("places", google, "google_maps"),
+        ("items", here, "here_maps"),
+    ):
+        for index in sorted(responses, key=int):
+            req = requests[int(index)]
+            position = 0
+            for source_index, place in enumerate(
+                (responses[index] or {}).get(field) or [], 1
+            ):
+                if isinstance(place, dict) and place.get("id") is None:
+                    continue
+                try:
+                    if not isinstance(place, dict) or not isinstance(
+                        place["id"], (int, str)
+                    ):
+                        raise TypeError("Invalid provider row")
+                    loc = parser(place)
+                    metres = distance_m(bias, loc)
+                    loc.update(
+                        _position=position + 1,
+                        _source=[source],
+                        _search_ref=[req.reference],
+                        _search_string=[("*" if req.augmented else "") + req.query],
+                        km_from_bias=metres / 1000 if metres else 0,
+                        _post_code=postcode(loc.get("post_code")),
+                    )
+                    addresses(loc)
+                except (
+                    ValueError,
+                    TypeError,
+                    AttributeError,
+                    KeyError,
+                    IndexError,
+                    OverflowError,
+                ):
+                    if warnings is None:
+                        raise
+                    warnings.append(
+                        f"{req.provider} request {index} skipped malformed row {source_index}"
+                    )
+                    continue
+                position += 1
+                rows.append(loc)
+    return rows

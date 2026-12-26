@@ -1,0 +1,447 @@
+{
+   "notes" : "Scores measured with the original StringMatcher methods and Set::Similarity 0.027 on synthetic addresses. Both scores are recorded for comparison even when the live code would skip the second.",
+   "pairs" : [
+      {
+         "candidate" : "Example Central Train Station, Milton Keynes, MK6 1ZZ, United Kingdom",
+         "cleaned" : [
+            "PERRAN ROAD EXAMPLE PARK MILTON KEYNES MK6 UNITED KINGDOM",
+            "EXAMPLE CENTRAL TRAIN STATION MILTON KEYNES MK6 1ZZ UNITED KINGDOM"
+         ],
+         "existing" : "Perran Road, Example Park, Milton Keynes, MK6, United Kingdom",
+         "metrics" : {
+            "2" : {
+               "Cosine" : 0.697982440452113,
+               "Dice" : 0.697247706422018,
+               "Jaccard" : 0.535211267605634,
+               "Overlap" : 0.730769230769231
+            },
+            "8" : {
+               "Cosine" : 0.386641339517296,
+               "Dice" : 0.385321100917431,
+               "Jaccard" : 0.238636363636364,
+               "Overlap" : 0.42
+            }
+         },
+         "primary" : 0.643480471493255,
+         "secondary" : 0.655322335011165,
+         "secondary_3dp" : "0.655",
+         "very_close" : 0
+      },
+      {
+         "candidate" : "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom",
+         "cleaned" : [
+            "PERRAN ROAD EXAMPLE PARK MILTON KEYNES MK6 UNITED KINGDOM",
+            "27 PERRAN ROAD EXAMPLE PARK MILTON KEYNES MK6 1AA UNITED KINGDOM"
+         ],
+         "existing" : "Perran Road, Example Park, Milton Keynes, MK6, United Kingdom",
+         "metrics" : {
+            "2" : {
+               "Cosine" : 0.946864152947999,
+               "Dice" : 0.945454545454545,
+               "Jaccard" : 0.896551724137931,
+               "Overlap" : 1
+            },
+            "8" : {
+               "Cosine" : 0.824195514191891,
+               "Dice" : 0.822429906542056,
+               "Jaccard" : 0.698412698412698,
+               "Overlap" : 0.88
+            }
+         },
+         "primary" : 0.929623474180158,
+         "secondary" : 1.11173856771089,
+         "secondary_3dp" : "1.112",
+         "very_close" : 1
+      },
+      {
+         "candidate" : "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom",
+         "cleaned" : [
+            "EXAMPLE CENTRAL TRAIN STATION MILTON KEYNES MK6 1ZZ UNITED KINGDOM",
+            "27 PERRAN ROAD EXAMPLE PARK MILTON KEYNES MK6 1AA UNITED KINGDOM"
+         ],
+         "existing" : "Example Central Train Station, Milton Keynes, MK6 1ZZ, United Kingdom",
+         "metrics" : {
+            "2" : {
+               "Cosine" : 0.678286514152616,
+               "Dice" : 0.678260869565217,
+               "Jaccard" : 0.513157894736842,
+               "Overlap" : 0.684210526315789
+            },
+            "8" : {
+               "Cosine" : 0.379366735275356,
+               "Dice" : 0.379310344827586,
+               "Jaccard" : 0.234042553191489,
+               "Overlap" : 0.385964912280702
+            }
+         },
+         "primary" : 0.623235092818225,
+         "secondary" : 0.625346973617761,
+         "secondary_3dp" : "0.625",
+         "very_close" : 0
+      },
+      {
+         "candidate" : "27 Perran Avenue, Fishermead, Milton Keynes, MK6 1AA, United Kingdom",
+         "cleaned" : [
+            "27 PERRAN AVENUE FISHERMEAD MILTON KEYNES MK6 1AA UNITED KINGDOM",
+            "27 PERRAN AVENUE FISHERMEAD MILTON KEYNES MK6 1AA UNITED KINGDOM"
+         ],
+         "existing" : "27 Perran Avenue, Fishermead, Milton Keynes, MK6 1AA, United Kingdom",
+         "metrics" : {
+            "2" : {
+               "Cosine" : 1,
+               "Dice" : 1,
+               "Jaccard" : 1,
+               "Overlap" : 1
+            },
+            "8" : {
+               "Cosine" : 1,
+               "Dice" : 1,
+               "Jaccard" : 1,
+               "Overlap" : 1
+            }
+         },
+         "primary" : 1,
+         "secondary" : 1.25,
+         "secondary_3dp" : "1.250",
+         "very_close" : 1
+      },
+      {
+         "candidate" : "28 Perran Avenue, Fishermead, Milton Keynes, MK6 1AA, United Kingdom",
+         "cleaned" : [
+            "27 PERRAN AVENUE FISHERMEAD MILTON KEYNES MK6 1AA UNITED KINGDOM",
+            "28 PERRAN AVENUE FISHERMEAD MILTON KEYNES MK6 1AA UNITED KINGDOM"
+         ],
+         "existing" : "27 Perran Avenue, Fishermead, Milton Keynes, MK6 1AA, United Kingdom",
+         "metrics" : {
+            "2" : {
+               "Cosine" : 0.96551724137931,
+               "Dice" : 0.96551724137931,
+               "Jaccard" : 0.933333333333333,
+               "Overlap" : 0.96551724137931
+            },
+            "8" : {
+               "Cosine" : 0.964912280701754,
+               "Dice" : 0.964912280701754,
+               "Jaccard" : 0.932203389830508,
+               "Overlap" : 0.964912280701754
+            }
+         },
+         "primary" : 0.954789272030651,
+         "secondary" : 1.19840685143601,
+         "secondary_3dp" : "1.198",
+         "very_close" : 1
+      },
+      {
+         "candidate" : "Example Inn, 27 Perran Avenue, Milton Keynes, MK6 1AA",
+         "cleaned" : [
+            "27 PERRAN AVENUE FISHERMEAD MILTON KEYNES MK6 1AA UNITED KINGDOM",
+            "EXAMPLE INN 27 PERRAN AVENUE MILTON KEYNES MK6 1AA"
+         ],
+         "existing" : "27 Perran Avenue, Fishermead, Milton Keynes, MK6 1AA, United Kingdom",
+         "metrics" : {
+            "2" : {
+               "Cosine" : 0.704664263417644,
+               "Dice" : 0.699029126213592,
+               "Jaccard" : 0.537313432835821,
+               "Overlap" : 0.8
+            },
+            "8" : {
+               "Cosine" : 0.504973227029236,
+               "Dice" : 0.5,
+               "Jaccard" : 0.333333333333333,
+               "Overlap" : 0.581395348837209
+            }
+         },
+         "primary" : 0.647002274155686,
+         "secondary" : 0.755263010063006,
+         "secondary_3dp" : "0.755",
+         "very_close" : 0
+      },
+      {
+         "candidate" : "27 Perran Avenue, Milton Keynes, MK6 1AA",
+         "cleaned" : [
+            "27 PERRAN AVENUE FISHERMEAD MILTON KEYNES MK6 1AA UNITED KINGDOM",
+            "27 PERRAN AVENUE MILTON KEYNES MK6 1AA"
+         ],
+         "existing" : "27 Perran Avenue, Fishermead, Milton Keynes, MK6 1AA, United Kingdom",
+         "metrics" : {
+            "2" : {
+               "Cosine" : 0.776819332832332,
+               "Dice" : 0.752688172043011,
+               "Jaccard" : 0.603448275862069,
+               "Overlap" : 1
+            },
+            "8" : {
+               "Cosine" : 0.594732585087258,
+               "Dice" : 0.568181818181818,
+               "Jaccard" : 0.396825396825397,
+               "Overlap" : 0.806451612903226
+            }
+         },
+         "primary" : 0.710985260245804,
+         "secondary" : 0.913199850829792,
+         "secondary_3dp" : "0.913",
+         "very_close" : 0
+      },
+      {
+         "candidate" : "Example Inn, 27 Perran Avenue, Milton Keynes, MK6 1AA",
+         "cleaned" : [
+            "27 PERRAN AVENUE MILTON KEYNES MK6 1AA",
+            "EXAMPLE INN 27 PERRAN AVENUE MILTON KEYNES MK6 1AA"
+         ],
+         "existing" : "27 Perran Avenue, Milton Keynes, MK6 1AA",
+         "metrics" : {
+            "2" : {
+               "Cosine" : 0.881917103688197,
+               "Dice" : 0.875,
+               "Jaccard" : 0.777777777777778,
+               "Overlap" : 1
+            },
+            "8" : {
+               "Cosine" : 0.849076105280404,
+               "Dice" : 0.837837837837838,
+               "Jaccard" : 0.720930232558139,
+               "Overlap" : 1
+            }
+         },
+         "primary" : 0.844898293821991,
+         "secondary" : 1.11781738214279,
+         "secondary_3dp" : "1.118",
+         "very_close" : 0
+      },
+      {
+         "candidate" : "Depot, 27 Perran Avenue, MK6 1AA",
+         "cleaned" : [
+            "27 PERRAN AVENUE FISHERMEAD MILTON KEYNES MK6 1AA UNITED KINGDOM",
+            "DEPOT 27 PERRAN AVENUE MK6 1AA"
+         ],
+         "existing" : "27 Perran Avenue, Fishermead, Milton Keynes, MK6 1AA, United Kingdom",
+         "metrics" : {
+            "2" : {
+               "Cosine" : 0.560808826458296,
+               "Dice" : 0.528735632183908,
+               "Jaccard" : 0.359375,
+               "Overlap" : 0.793103448275862
+            },
+            "8" : {
+               "Cosine" : 0.303802497166359,
+               "Dice" : 0.275,
+               "Jaccard" : 0.159420289855072,
+               "Overlap" : 0.478260869565217
+            }
+         },
+         "primary" : 0.482973152880735,
+         "secondary" : 0.591233860168224,
+         "secondary_3dp" : "0.591",
+         "very_close" : 0
+      },
+      {
+         "candidate" : "ST JOHNS CAFEB",
+         "cleaned" : [
+            "ST  JOHNS CAFB",
+            "ST JOHNS CAFEB"
+         ],
+         "existing" : " St.  John’s, Café-B  ",
+         "metrics" : {
+            "2" : {
+               "Cosine" : 0.846153846153846,
+               "Dice" : 0.846153846153846,
+               "Jaccard" : 0.733333333333333,
+               "Overlap" : 0.846153846153846
+            },
+            "8" : {
+               "Cosine" : 0.428571428571428,
+               "Dice" : 0.428571428571429,
+               "Jaccard" : 0.272727272727273,
+               "Overlap" : 0.428571428571429
+            }
+         },
+         "primary" : 0.808547008547009,
+         "secondary" : 0.763120213120213,
+         "secondary_3dp" : "0.763",
+         "very_close" : 0
+      },
+      {
+         "candidate" : "AB",
+         "cleaned" : [
+            "AB",
+            "AB"
+         ],
+         "existing" : "A-B",
+         "metrics" : {
+            "2" : {
+               "Cosine" : 1,
+               "Dice" : 1,
+               "Jaccard" : 1,
+               "Overlap" : 1
+            },
+            "8" : {
+               "Cosine" : 1,
+               "Dice" : 1,
+               "Jaccard" : 1,
+               "Overlap" : 1
+            }
+         },
+         "primary" : 1,
+         "secondary" : 1.25,
+         "secondary_3dp" : "1.250",
+         "very_close" : 1
+      },
+      {
+         "candidate" : "AAAAAA",
+         "cleaned" : [
+            "AA",
+            "AAAAAA"
+         ],
+         "existing" : "AA",
+         "metrics" : {
+            "2" : {
+               "Cosine" : 1,
+               "Dice" : 1,
+               "Jaccard" : 1,
+               "Overlap" : 1
+            },
+            "8" : {
+               "Cosine" : 0,
+               "Dice" : 0,
+               "Jaccard" : 0,
+               "Overlap" : 0
+            }
+         },
+         "primary" : 1,
+         "secondary" : 0.625,
+         "secondary_3dp" : "0.625",
+         "very_close" : 1
+      },
+      {
+         "candidate" : "",
+         "cleaned" : [
+            "0",
+            ""
+         ],
+         "existing" : "0",
+         "metrics" : {
+            "2" : {
+               "Cosine" : 1,
+               "Dice" : 1,
+               "Jaccard" : 1,
+               "Overlap" : 1
+            },
+            "8" : {
+               "Cosine" : 1,
+               "Dice" : 1,
+               "Jaccard" : 1,
+               "Overlap" : 1
+            }
+         },
+         "primary" : 1,
+         "secondary" : 1.25,
+         "secondary_3dp" : "1.250",
+         "very_close" : 1
+      },
+      {
+         "candidate" : "B",
+         "cleaned" : [
+            "A",
+            "B"
+         ],
+         "existing" : "A",
+         "metrics" : {
+            "2" : {
+               "Cosine" : 0,
+               "Dice" : 0,
+               "Jaccard" : 0,
+               "Overlap" : 0
+            },
+            "8" : {
+               "Cosine" : 0,
+               "Dice" : 0,
+               "Jaccard" : 0,
+               "Overlap" : 0
+            }
+         },
+         "primary" : 0,
+         "secondary" : 0,
+         "secondary_3dp" : "0.000",
+         "very_close" : 0
+      },
+      {
+         "candidate" : "",
+         "cleaned" : [
+            "",
+            ""
+         ],
+         "existing" : "",
+         "metrics" : {
+            "2" : {
+               "Cosine" : 1,
+               "Dice" : 1,
+               "Jaccard" : 1,
+               "Overlap" : 1
+            },
+            "8" : {
+               "Cosine" : 1,
+               "Dice" : 1,
+               "Jaccard" : 1,
+               "Overlap" : 1
+            }
+         },
+         "primary" : 1,
+         "secondary" : 1.25,
+         "secondary_3dp" : "1.250",
+         "very_close" : 1
+      },
+      {
+         "candidate" : "Main",
+         "cleaned" : [
+            "MAIN ROAD",
+            "MAIN"
+         ],
+         "existing" : "Main Road",
+         "metrics" : {
+            "2" : {
+               "Cosine" : 0.612372435695794,
+               "Dice" : 0.545454545454545,
+               "Jaccard" : 0.375,
+               "Overlap" : 1
+            },
+            "8" : {
+               "Cosine" : 0,
+               "Dice" : 0,
+               "Jaccard" : 0,
+               "Overlap" : 0
+            }
+         },
+         "primary" : 0.510942327050113,
+         "secondary" : 0.441603372643792,
+         "secondary_3dp" : "0.442",
+         "very_close" : 0
+      },
+      {
+         "candidate" : "Main Road",
+         "cleaned" : [
+            "MAIN",
+            "MAIN ROAD"
+         ],
+         "existing" : "Main",
+         "metrics" : {
+            "2" : {
+               "Cosine" : 0.612372435695794,
+               "Dice" : 0.545454545454545,
+               "Jaccard" : 0.375,
+               "Overlap" : 1
+            },
+            "8" : {
+               "Cosine" : 0,
+               "Dice" : 0,
+               "Jaccard" : 0,
+               "Overlap" : 0
+            }
+         },
+         "primary" : 0.510942327050113,
+         "secondary" : 0.441603372643792,
+         "secondary_3dp" : "0.442",
+         "very_close" : 0
+      }
+   ]
+}

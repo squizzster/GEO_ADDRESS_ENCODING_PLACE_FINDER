@@ -1,0 +1,380 @@
+{
+  "client_argument": 30,
+  "description": "Synthetic offline example. All names, addresses, coordinates and IDs are test inputs. No live API results.",
+  "expected_after_merge": [
+    {
+      "Z_original_add": "Perran Road, Example Park, Milton Keynes MK6, UK",
+      "_address": "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom",
+      "_address_no_title": "Perran Road, Example Park, Milton Keynes, MK6, United Kingdom",
+      "_count": 2,
+      "_other_addr": [
+        "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom"
+      ],
+      "_position": 1,
+      "_post_code": {
+        "part_1": "MK",
+        "part_2": "6",
+        "part_3": "",
+        "score": 1
+      },
+      "_search_ref": [
+        "cmd_line",
+        "cmd_line"
+      ],
+      "_search_string": [
+        "27 perran ",
+        "27 perran "
+      ],
+      "_short_address": "27 Perran Road, Example Park, MK6 1AA",
+      "_source": [
+        "google_maps",
+        "here_maps"
+      ],
+      "id": "G1",
+      "km_from_bias": 0.111,
+      "lat": 52.043071,
+      "lon": -0.758202,
+      "post_code": "MK6",
+      "post_country": "United Kingdom",
+      "post_district": "Example Park",
+      "post_route": "Perran Road",
+      "post_street_no": "27",
+      "post_title": null,
+      "post_town": "Milton Keynes",
+      "type": "route",
+      "types": [
+        "route"
+      ]
+    },
+    {
+      "Z_original_add": "Example Central, Milton Keynes MK6 1ZZ, UK",
+      "_address": "Example Central Train Station, Milton Keynes, MK6 1ZZ, United Kingdom",
+      "_address_no_title": "Milton Keynes, MK6 1ZZ, United Kingdom",
+      "_count": 1,
+      "_position": 2,
+      "_post_code": {
+        "part_1": "MK",
+        "part_2": "6",
+        "part_3": "1ZZ",
+        "score": 3
+      },
+      "_search_ref": [
+        "cmd_line"
+      ],
+      "_search_string": [
+        "27 perran "
+      ],
+      "_short_address": "Example Central Train Station, MK6 1ZZ",
+      "_source": [
+        "google_maps"
+      ],
+      "id": "G2",
+      "km_from_bias": 0.211,
+      "lat": 52.043971,
+      "lon": -0.758202,
+      "post_code": "MK6 1ZZ",
+      "post_country": "United Kingdom",
+      "post_street_no": null,
+      "post_title": "Example Central Train Station",
+      "post_town": "Milton Keynes",
+      "type": "train_station",
+      "types": [
+        "train_station",
+        "transit_station"
+      ]
+    }
+  ],
+  "expected_before_merge": [
+    {
+      "Z_original_add": "Perran Road, Example Park, Milton Keynes MK6, UK",
+      "_address": "Perran Road, Example Park, Milton Keynes, MK6, United Kingdom",
+      "_address_no_title": "Perran Road, Example Park, Milton Keynes, MK6, United Kingdom",
+      "_position": 1,
+      "_post_code": {
+        "part_1": "MK",
+        "part_2": "6",
+        "part_3": "",
+        "score": 1
+      },
+      "_search_ref": [
+        "cmd_line"
+      ],
+      "_search_string": [
+        "27 perran "
+      ],
+      "_short_address": "Perran Road, Example Park, MK6",
+      "_source": [
+        "google_maps"
+      ],
+      "id": "G1",
+      "km_from_bias": 0.111,
+      "lat": 52.043071,
+      "lon": -0.758202,
+      "post_code": "MK6",
+      "post_country": "United Kingdom",
+      "post_district": "Example Park",
+      "post_route": "Perran Road",
+      "post_street_no": null,
+      "post_title": null,
+      "post_town": "Milton Keynes",
+      "type": "route",
+      "types": [
+        "route"
+      ]
+    },
+    {
+      "Z_original_add": "Example Central, Milton Keynes MK6 1ZZ, UK",
+      "_address": "Example Central Train Station, Milton Keynes, MK6 1ZZ, United Kingdom",
+      "_address_no_title": "Milton Keynes, MK6 1ZZ, United Kingdom",
+      "_position": 2,
+      "_post_code": {
+        "part_1": "MK",
+        "part_2": "6",
+        "part_3": "1ZZ",
+        "score": 3
+      },
+      "_search_ref": [
+        "cmd_line"
+      ],
+      "_search_string": [
+        "27 perran "
+      ],
+      "_short_address": "Example Central Train Station, MK6 1ZZ",
+      "_source": [
+        "google_maps"
+      ],
+      "id": "G2",
+      "km_from_bias": 0.211,
+      "lat": 52.043971,
+      "lon": -0.758202,
+      "post_code": "MK6 1ZZ",
+      "post_country": "United Kingdom",
+      "post_street_no": null,
+      "post_title": "Example Central Train Station",
+      "post_town": "Milton Keynes",
+      "type": "train_station",
+      "types": [
+        "train_station",
+        "transit_station"
+      ]
+    },
+    {
+      "Z_original_add": "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom",
+      "_address": "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom",
+      "_address_no_title": "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom",
+      "_position": 1,
+      "_post_code": {
+        "part_1": "MK",
+        "part_2": "6",
+        "part_3": "1AA",
+        "score": 3
+      },
+      "_search_ref": [
+        "cmd_line"
+      ],
+      "_search_string": [
+        "27 perran "
+      ],
+      "_short_address": "27 Perran Road, Example Park, MK6 1AA",
+      "_source": [
+        "here_maps"
+      ],
+      "id": "H1",
+      "km_from_bias": 0.133,
+      "lat": 52.043271,
+      "lon": -0.758202,
+      "plus_code": null,
+      "post_admin_1": null,
+      "post_admin_2": null,
+      "post_code": "MK6 1AA",
+      "post_country": "United Kingdom",
+      "post_district": "Example Park",
+      "post_route": "Perran Road",
+      "post_street_no": "27",
+      "post_title": null,
+      "post_town": "Milton Keynes",
+      "type": "houseNumber",
+      "types": [
+        "houseNumber"
+      ]
+    }
+  ],
+  "expected_queue": [
+    {
+      "BIAS": 0,
+      "JSON": 1,
+      "QUERY": "27 perran ",
+      "REF": "cmd_line",
+      "data": null,
+      "headers": {},
+      "method": "GET",
+      "retry": 3,
+      "time_out": 10,
+      "url": "https://discover.search.hereapi.com/v1/discover",
+      "url_data": {
+        "apiKey": "<fake-here-key>",
+        "at": "52.042071,-0.758202",
+        "limit": 2,
+        "q": "27 PERRAN "
+      }
+    },
+    {
+      "BIAS": 0,
+      "GOOGLE": "google_gbook",
+      "JSON": 1,
+      "QUERY": "27 perran ",
+      "REF": "cmd_line",
+      "data": {
+        "languageCode": "en-GB",
+        "locationBias": {
+          "circle": {
+            "center": {
+              "latitude": 52.042071,
+              "longitude": -0.758202
+            },
+            "radius": 5000
+          }
+        },
+        "maxResultCount": 2,
+        "regionCode": "uk",
+        "textQuery": "27 PERRAN "
+      },
+      "headers": {
+        "X-Goog-FieldMask": "places.addressComponents,places.adrFormatAddress,places.businessStatus,places.displayName,places.formattedAddress,places.googleMapsUri,places.iconBackgroundColor,places.iconMaskBaseUri,places.id,places.location,places.plusCode,places.types,places.utcOffsetMinutes,places.viewport"
+      },
+      "method": "POST",
+      "retry": 3,
+      "time_out": 10,
+      "url": "https://places.googleapis.com/v1/places:searchText",
+      "url_data": null
+    }
+  ],
+  "input": {
+    "context": null,
+    "query": "27 perran ",
+    "result_limit": null,
+    "search_bias": null
+  },
+  "responses_by_request_index": {
+    "0": {
+      "items": [
+        {
+          "address": {
+            "city": "Milton Keynes",
+            "countryName": "United Kingdom",
+            "district": "Example Park",
+            "houseNumber": "27",
+            "label": "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom",
+            "postalCode": "MK6 1AA",
+            "street": "Perran Road"
+          },
+          "id": "H1",
+          "position": {
+            "lat": 52.043271,
+            "lng": -0.758202
+          },
+          "resultType": "houseNumber",
+          "title": "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom"
+        }
+      ]
+    },
+    "1": {
+      "places": [
+        {
+          "addressComponents": [
+            {
+              "longText": "Perran Road",
+              "types": [
+                "route"
+              ]
+            },
+            {
+              "longText": "Example Park",
+              "types": [
+                "locality",
+                "political"
+              ]
+            },
+            {
+              "longText": "Milton Keynes",
+              "types": [
+                "postal_town"
+              ]
+            },
+            {
+              "longText": "MK6",
+              "types": [
+                "postal_code_prefix"
+              ]
+            },
+            {
+              "longText": "United Kingdom",
+              "types": [
+                "country"
+              ]
+            }
+          ],
+          "displayName": {
+            "text": "Perran Rd"
+          },
+          "formattedAddress": "Perran Rd, Example Park, Milton Keynes MK6, UK",
+          "id": "G1",
+          "location": {
+            "latitude": 52.043071,
+            "longitude": -0.758202
+          },
+          "types": [
+            "route"
+          ]
+        },
+        {
+          "addressComponents": [
+            {
+              "longText": "Milton Keynes",
+              "types": [
+                "postal_town"
+              ]
+            },
+            {
+              "longText": "MK6 1ZZ",
+              "types": [
+                "postal_code"
+              ]
+            },
+            {
+              "longText": "United Kingdom",
+              "types": [
+                "country"
+              ]
+            }
+          ],
+          "displayName": {
+            "text": "Example Central"
+          },
+          "formattedAddress": "Example Central, Milton Keynes MK6 1ZZ, UK",
+          "id": "G2",
+          "location": {
+            "latitude": 52.043971,
+            "longitude": -0.758202
+          },
+          "types": [
+            "train_station",
+            "transit_station"
+          ]
+        }
+      ]
+    }
+  },
+  "test_doubles": {
+    "distance_meters_before_truncation": {
+      "G1 to G2": 100.085487,
+      "G1 to H1": 22.241219,
+      "G2 to H1": 77.844268,
+      "bias to G1": 111.206097,
+      "bias to G2": 211.291584,
+      "bias to H1": 133.447316
+    },
+    "here_key": "<fake-here-key>",
+    "matcher": "Use the first three pairs in matcher-examples.json. Raw scores come from StringMatcher.pm using Set::Similarity 0.027."
+  }
+}

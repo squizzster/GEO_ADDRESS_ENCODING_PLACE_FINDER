@@ -1,0 +1,121 @@
+# Geo address and place finder
+
+Search for a street, numbered address, landmark or business with Google Places and HERE. The program returns an ordered JSON array, combines likely duplicates and records which providers contributed to each result.
+
+**[Download the standalone Python file](https://raw.githubusercontent.com/squizzster/GEO_ADDRESS_ENCODING_PLACE_FINDER/main/find_a_place.pyz)** · Python 3.9 or newer · Standard library only
+
+## Try it offline
+
+Save `find_a_place.pyz` and run it with Python. The file contains the whole program and a synthetic example. The demo needs no keys or network access.
+
+```sh
+python3 find_a_place.pyz --demo
+python3 find_a_place.pyz --demo --explain
+```
+
+The demo combines two reports of the same address. One provides a road and postcode district. The other supplies a house number and full postcode. The first result includes these fields.
+
+```json
+{
+  "_short_address": "27 Perran Road, Example Park, MK6 1AA",
+  "post_code": "MK6 1AA",
+  "_post_code": {"score": 3, "part_1": "MK", "part_2": "6", "part_3": "1AA"},
+  "_source": ["google_maps", "here_maps"],
+  "_count": 2
+}
+```
+
+## Configure live searches
+
+Supply your own credentials for one or both providers. Use environment variables or a private `.env` file next to the executable. The file accepts one `NAME=value` assignment per line. Environment variables take precedence. The program reads these settings locally and sends each provider its own query and credentials.
+
+| Variable | Purpose |
+| --- | --- |
+| `ADDRESS_SYS_HERE_MAPS_API_KEY` | HERE Discover key |
+| `ADDRESS_SYS_PLACES_API_KEY` | Google Places Text Search (New) key |
+| `ADDRESS_SYS_GOOGLE_REFERER` | Optional HTTP Referer for the Google key. Supply the full permitted URL if required. |
+
+Keep credentials, private queries and saved provider replies out of Git. This repository ignores `.env` and `replays/`. The included examples and tests use invented data and dummy credentials. The standalone build reads only the packaged Python files and the synthetic demo.
+
+Live requests can incur provider charges. Check the planned calls and Google field mask with `--dry-run` before searching. The preview omits credentials. The program has no response cache.
+
+```sh
+python3 find_a_place.pyz "peace pagoda" --dry-run
+python3 find_a_place.pyz "peace pagoda"
+python3 find_a_place.pyz "Japanese restaurant" --explain
+python3 find_a_place.pyz "train station" --bias 52.042071 -0.758202 --limit 3
+python3 find_a_place.pyz "Perran Avenue" --provider here
+python3 find_a_place.pyz --help
+```
+
+The default search centre is Milton Keynes, UK. `--bias` takes latitude followed by longitude. The geographical bias favours nearby places but allows distant results. Omitting the query runs the example text `27 perran ` as a **live search** unless you select an offline option.
+
+## How to interpret results
+
+By default, each provider can return two candidates. A single lookup sends the uppercased search text, with no appended town. Google requires at least two characters. `--provider auto` uses the available keys. You can explicitly select `google`, `here` or `both`.
+
+1. Google and HERE run concurrently. Google candidates are processed first, preserving each provider's order.
+2. Each candidate gets a consistent address format, a postcode precision score and a straight-line distance from the search centre.
+3. A repeated ID counts as another occurrence. Other candidates join the first matching group or start a new one. The first result in a group retains its ID and coordinates.
+4. The output keeps the order in which groups appeared. There is no final sort by distance or count.
+
+| Field | Meaning |
+| --- | --- |
+| `_address`, `_short_address`, `_address_no_title` | Three display formats for the selected address |
+| `post_code`, `_post_code` | Supplied postcode and its parsed components. An absent postcode may be omitted or null. |
+| `lat`, `lon`, `km_from_bias` | Coordinates and distance in kilometres |
+| `_position` | Original rank within the provider's response |
+| `_source`, `_count`, `_other_addr` | Contributing sources, number of occurrences and alternative addresses. One provider can contribute multiple occurrences. |
+
+### Duplicate detection and postcode completion
+
+A candidate can join an existing group when its entire address is a literal prefix of the retained comparison address, the two points are within 49 whole metres, or address similarity exceeds 84.5%. A second text check accepts matching full postcodes with a secondary score of at least 0.750 and separation under 150 metres. See [the matching code](place_search/matching.py) for the exact formulas.
+
+A postcode can improve only when the candidate offers more detail and the unrounded similarity to the displayed address is **at least 90%**. Conflicting known streets, house numbers or postcode components block the update. The four precision levels are missing (0), district such as `MK6` (1), sector such as `MK6 2` (2) and full postcode such as `MK6 2DE` (3). The program never guesses missing postcode characters.
+
+Two businesses in the same building can be grouped by proximity. A landmark can also appear twice if its pins and address descriptions differ. Use `--explain` to inspect `before_merge`, pairwise `decisions` and any `postcode_action`. The results are suggestions. Confirm the exact pickup or delivery point when it matters.
+
+### Response times and failures
+
+Both deadlines start when provider work begins. The program returns as soon as all providers finish.
+
+| Time | When a provider is still pending |
+| --- | --- |
+| 600 ms | Return the available matches. If there are none, continue waiting. |
+| 600–1,000 ms | Return the first usable match as soon as it arrives. |
+| 1,000 ms | Stop waiting. Ignore late results. |
+
+Errors, empty responses and malformed rows do not trigger the early cutoff. Transient failures can make up to three attempts within the same time budget. A blocked network operation may finish in the background. Interpreter startup, final merging and output take additional time.
+
+Warnings go to standard error. A successful response with no matches produces `[]`. If all requests fail, the command exits with status 1. Invalid command syntax exits with status 2.
+
+## Use the Python source
+
+Clone this repository to run the source directly, import it, run the offline tests or rebuild the standalone executable.
+
+```sh
+git clone https://github.com/squizzster/GEO_ADDRESS_ENCODING_PLACE_FINDER.git
+cd GEO_ADDRESS_ENCODING_PLACE_FINDER
+python3 find_a_place.py --demo
+python3 -m unittest discover -v
+python3 build_standalone.py
+```
+
+```python
+from place_search import replay, search
+
+example = replay("trace/place-search-example.json", explain=True)
+print(example["decisions"][-1])
+
+# Preview a lookup without opening a network connection.
+plan = search("Milton Keynes Central", dry_run=True)
+print(plan["planned_calls"])
+```
+
+The Python `search()` function reads environment variables or an explicitly supplied credentials dictionary. The command-line entry point also loads a neighbouring `.env` file. A normal Python call returns a dictionary with `locations` and `warnings`. The CLI prints the locations array by default.
+
+### Batch and replay
+
+`--batch queries.json` accepts a JSON object such as `{"PERRAN": {"text": "Perran Avenue"}}`. It can add a second query ending in `, MK` for each input, with a limit of two results per provider. Use `--dry-run` to count calls. Each query text has its own early-return decision. The batch shares a one-second deadline and up to eight workers, so large batches may leave requests unstarted.
+
+`--replay trace/place-search-example.json` uses the [example fixture](trace/place-search-example.json) offline. Replay reads only `input` and `responses_by_request_index`. The latter maps zero-based request indices to provider response bodies. Omit failed requests without renumbering the rest. Keep authenticated URLs and request headers out of replay files.
