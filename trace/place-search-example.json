@@ -9,6 +9,7 @@
       "_other_addr": [
         "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom"
       ],
+      "_pick_up_accuracy": "SPECIFIC",
       "_position": 1,
       "_post_code": {
         "part_1": "MK",
@@ -50,6 +51,7 @@
       "_address": "Example Central Train Station, Milton Keynes, MK6 1ZZ, United Kingdom",
       "_address_no_title": "Milton Keynes, MK6 1ZZ, United Kingdom",
       "_count": 1,
+      "_pick_up_accuracy": "SPECIFIC",
       "_position": 2,
       "_post_code": {
         "part_1": "MK",
@@ -88,6 +90,7 @@
       "Z_original_add": "Perran Road, Example Park, Milton Keynes MK6, UK",
       "_address": "Perran Road, Example Park, Milton Keynes, MK6, United Kingdom",
       "_address_no_title": "Perran Road, Example Park, Milton Keynes, MK6, United Kingdom",
+      "_pick_up_accuracy": "GENERAL",
       "_position": 1,
       "_post_code": {
         "part_1": "MK",
@@ -125,6 +128,7 @@
       "Z_original_add": "Example Central, Milton Keynes MK6 1ZZ, UK",
       "_address": "Example Central Train Station, Milton Keynes, MK6 1ZZ, United Kingdom",
       "_address_no_title": "Milton Keynes, MK6 1ZZ, United Kingdom",
+      "_pick_up_accuracy": "SPECIFIC",
       "_position": 2,
       "_post_code": {
         "part_1": "MK",
@@ -161,6 +165,7 @@
       "Z_original_add": "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom",
       "_address": "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom",
       "_address_no_title": "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom",
+      "_pick_up_accuracy": "SPECIFIC",
       "_position": 1,
       "_post_code": {
         "part_1": "MK",

@@ -56,8 +56,8 @@ _POSTCODES = [
 ]
 
 
-def distance_m(a: dict, b: dict) -> int:
-    """Return whole metres, or 1,000,000 if either position is incomplete."""
+def unrounded_distance_m(a: dict, b: dict) -> float:
+    """Return unrounded metres, or 1,000,000 if either position is incomplete."""
     coords = (a.get("lat"), a.get("lon"), b.get("lat"), b.get("lon"))
     if None in coords:
         return 1_000_000
@@ -66,7 +66,12 @@ def distance_m(a: dict, b: dict) -> int:
         math.sin((lat2 - lat1) / 2) ** 2
         + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
     )
-    return int(6371.64 * (2 * math.atan2(math.sqrt(h), math.sqrt(abs(1 - h)))) * 1000)
+    return 6371.64 * (2 * math.atan2(math.sqrt(h), math.sqrt(abs(1 - h)))) * 1000
+
+
+def distance_m(a: dict, b: dict) -> int:
+    """Keep the original whole-metre distances for matching and display."""
+    return int(unrounded_distance_m(a, b))
 
 
 def postcode(value: str | None) -> dict:
@@ -275,6 +280,107 @@ def _validate_location(loc: dict) -> None:
             raise TypeError("Invalid address component")
 
 
+# Use the result's own tags. A venue can have a route and a postal code in
+# its address components. Some responses omit the broad POI tags.
+_GOOGLE_DESTINATIONS = {
+    "airport",
+    "bakery",
+    "bank",
+    "bar",
+    "bus_station",
+    "bus_stop",
+    "cafe",
+    "church",
+    "establishment",
+    "gas_station",
+    "hospital",
+    "hotel",
+    "intersection",
+    "landmark",
+    "lodging",
+    "mosque",
+    "museum",
+    "natural_feature",
+    "park",
+    "parking",
+    "pharmacy",
+    "place_of_worship",
+    "point_of_interest",
+    "premise",
+    "pub",
+    "restaurant",
+    "school",
+    "shopping_mall",
+    "stadium",
+    "store",
+    "street_address",
+    "subpremise",
+    "subway_station",
+    "supermarket",
+    "taxi_service",
+    "tourist_attraction",
+    "train_station",
+    "transit_station",
+    "transit_stop",
+    "university",
+}
+
+
+def street_number(loc: dict) -> str:
+    """Compare numeric and text house numbers, excluding display placeholders."""
+    number = str(loc.get("post_street_no") or "").strip().casefold()
+    return "" if number == "0" else number
+
+
+def _here_pickup_place(place: dict) -> str:
+    categories = place.get("categories") or []
+    if not categories:
+        return "SPECIFIC"
+    primary = next((c for c in categories if c.get("primary")), categories[0])
+    code = primary.get("id")
+    # HERE taxi stands and rideshare pickup zones, including localised labels.
+    if code in ("400-4100-0047", "400-4100-0051") or primary.get("name") in (
+        "Taxi Stand",
+        "Taxi Rank",
+        "Rideshare Pickup",
+    ):
+        return "ACCURATE"
+    # A settlement, administrative region, postal area or street can itself
+    # appear as a place. A named intersection remains a specific destination.
+    if isinstance(code, str) and code.startswith(("900-9100-", "900-9400-")):
+        return "SPECIFIC" if code == "900-9400-0402" else "GENERAL"
+    return "SPECIFIC"
+
+
+def _pick_up_accuracy(provider: str, place: dict, loc: dict) -> str:
+    """Classify this result while the raw provider evidence is available."""
+    if loc["lat"] is None or loc["lon"] is None:
+        return "GENERAL"
+    if provider == "here":
+        kind = place.get("resultType")
+        if kind == "houseNumber" and street_number(loc):
+            if place.get("houseNumberType") in ("PA", "MPA"):
+                return "ACCURATE"
+            return "SPECIFIC"
+        if kind == "place":
+            return _here_pickup_place(place)
+        if kind == "intersection":
+            return "SPECIFIC"
+        if kind:
+            return "GENERAL"
+    else:
+        kinds = set(loc.get("types") or ())
+        if "taxi_stand" in kinds:
+            return "ACCURATE"
+        if kinds & _GOOGLE_DESTINATIONS:
+            return "SPECIFIC"
+        if kinds:
+            return "GENERAL"
+
+    # An untyped result needs more than a title, postcode or map pin.
+    return "SPECIFIC" if street_number(loc) and loc.get("post_route") else "GENERAL"
+
+
 def normalize(
     requests, responses: dict, bias: dict, warnings: list | None = None
 ) -> list[dict]:
@@ -318,6 +424,7 @@ def normalize(
                         _post_code=postcode(loc.get("post_code")),
                     )
                     addresses(loc)
+                    loc["_pick_up_accuracy"] = _pick_up_accuracy(provider, place, loc)
                     if not loc["_address"].strip() and (
                         loc["lat"] is None or loc["lon"] is None
                     ):

@@ -18,6 +18,7 @@ The demo combines two reports of the same address. One provides a road and postc
 ```json
 {
   "_short_address": "27 Perran Road, Example Park, MK6 1AA",
+  "_pick_up_accuracy": "SPECIFIC",
   "post_code": "MK6 1AA",
   "_post_code": {"score": 3, "part_1": "MK", "part_2": "6", "part_3": "1AA"},
   "_source": ["google_maps", "here_maps"],
@@ -37,6 +38,8 @@ Supply your own credentials for one or both providers. Use environment variables
 | `ADDRESS_SYS_GOOGLE_REFERER_BASE` | Only needed when the Referer setting contains a path. The script prepends this base URL to that path. A full Referer URL takes priority. |
 | `ADDRESS_SYS_BIAS_LAT` | Optional search centre latitude in decimal degrees, from −90 to 90 |
 | `ADDRESS_SYS_BIAS_LNG` | Optional search centre longitude in decimal degrees, from −180 to 180 |
+
+When deploying to another server, configure the settings there too. The standalone file contains no server settings. If `ADDRESS_SYS_GOOGLE_REFERER` is a relative path, use the permitted base URL in `ADDRESS_SYS_GOOGLE_REFERER_BASE`. Without a base URL the script stops the Google request locally. An HTTP 403 means the request reached a server and was denied. The status alone does not identify the restriction.
 
 Keep credentials, private queries and saved provider replies out of Git. This repository ignores `.env` and `replays/`. The included examples and tests use invented data and dummy credentials. The standalone build reads only the packaged Python files and the synthetic demo.
 
@@ -77,12 +80,27 @@ A single lookup uppercases the text and preserves any whitespace in a quoted que
 | Field | Meaning |
 | --- | --- |
 | `_address`, `_short_address`, `_address_no_title` | Three display formats for the selected address |
+| `_pick_up_accuracy` | Pickup hint for this result. Always `ACCURATE`, `SPECIFIC` or `GENERAL`. |
 | `post_code`, `_post_code` | Supplied postcode and its parsed components. An absent postcode may be omitted or null. |
 | `lat`, `lon`, `km_from_bias` | Coordinates and straight-line distance in kilometres. If either coordinate is missing, the distance field uses the placeholder `1000`. Check the coordinates before using the distance. |
 | `_position` | One-based position among usable rows in that provider response |
 | `_source`, `_count`, `_other_addr` | Contributing sources, number of occurrences and alternative addresses. One provider can contribute multiple occurrences. |
 
 For a named place, `_short_address` uses the title and postcode. For a street address it uses the house number and road, district or town, and postcode. It keeps the road name as supplied, so `Perran Avenue` stays `Perran Avenue`.
+
+### Pickup hints
+
+Each entry gets its own hint from the returned location. A search for `MK6 2` can return the postcode sector (`GENERAL`) alongside a named shop (`SPECIFIC`). The hint says how clearly the result identifies a pickup point. It does not measure how well the result matches the query or guarantee vehicle access.
+
+| Value | Meaning | Examples |
+| --- | --- | --- |
+| `ACCURATE` | A mapped property or designated pickup point with coordinates | An individually mapped house, a taxi rank or a rideshare pickup zone |
+| `SPECIFIC` | A recognisable destination where the driver may need meeting instructions | Milton Keynes Peace Pagoda, a station, a hospital, a junction or an estimated numbered address |
+| `GENERAL` | A broad location or too little evidence to locate a pickup | Oxford Street, a district, `MK6 2`, `MK6 2DE`, an unknown type or an incomplete coordinate pair |
+
+The script uses the existing [Google place types](https://developers.google.com/maps/documentation/places/web-service/place-types), [HERE address results](https://docs.here.com/geocoding-and-search/docs/result-types-address) and [HERE place categories](https://docs.here.com/geocoding-and-search/docs/places-category-system-full). It makes no extra requests. A HERE point address (`PA` or `MPA`) with a house number can qualify as `ACCURATE`. An interpolated address or a Google street address alone is `SPECIFIC`.
+
+For merged results, a HERE point address can confirm a Google street address when the street and number match, the known postcode parts agree and the pins are close. If a merged pin is more than 50 metres from the retained pin, an otherwise `ACCURATE` result becomes `SPECIFIC`. A street that gains a house number during postcode completion keeps its original pin and can only reach `SPECIFIC`. Use `--explain` to compare each provider's hint in `before_merge` with the final entries in `locations`.
 
 ### Duplicate detection and postcode completion
 

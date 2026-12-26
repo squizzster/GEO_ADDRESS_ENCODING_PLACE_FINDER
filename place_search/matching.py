@@ -6,9 +6,17 @@ import math
 import re
 from copy import deepcopy
 
-from .locations import distance_m, expand, postcode_components, render_addresses
+from .locations import (
+    distance_m,
+    expand,
+    postcode_components,
+    render_addresses,
+    street_number,
+    unrounded_distance_m,
+)
 
 POSTCODE_MIN_SIMILARITY = 0.90
+PICKUP_MAX_METRES = 50
 
 
 def clean(text: str) -> str:
@@ -121,6 +129,52 @@ def _enrich_postcode(kept: dict, candidate: dict, similarity: float) -> str:
     return "updated"
 
 
+def _same_numbered_address(a: dict, b: dict) -> bool:
+    number, road = street_number(a), _road(a.get("post_route"))
+    if not number or not road:
+        return False
+    if number != street_number(b) or road != _road(b.get("post_route")):
+        return False
+    first, second = postcode_components(a), postcode_components(b)
+    if first is None or second is None:
+        return False
+    shared = min(len(first), len(second))
+    return first[:shared] == second[:shared]
+
+
+def _merged_pickup(reference: dict, kept: dict, matches: list[dict]) -> str:
+    """Keep the hint tied to the displayed destination and the first pin."""
+    hint = reference["_pick_up_accuracy"]
+    if hint == "GENERAL":
+        # Postcode completion can also fill a missing house number, but the
+        # retained coordinates still belong to the original street result.
+        if (
+            not street_number(reference)
+            and street_number(kept)
+            and kept["lat"] is not None
+            and kept["lon"] is not None
+        ):
+            return "SPECIFIC"
+        return hint
+
+    # A nearby taxi rank or house cannot turn a venue into a pickup point.
+    # Only a matching HERE point address can corroborate a Google address.
+    if "street_address" in (reference.get("types") or ()) and any(
+        other.get("_pick_up_accuracy") == "ACCURATE"
+        and "houseNumber" in (other.get("types") or ())
+        and _same_numbered_address(kept, other)
+        for other in matches
+    ):
+        hint = "ACCURATE"
+    if hint == "ACCURATE" and any(
+        unrounded_distance_m(kept, other) > PICKUP_MAX_METRES
+        for other in matches
+        if other.get("lat") is not None and other.get("lon") is not None
+    ):
+        return "SPECIFIC"
+    return hint
+
+
 def merge(locations: list[dict], *, trace: list | None = None) -> list[dict]:
     """Keep first-match grouping independent of the postcode shown to the caller."""
     groups = []
@@ -134,12 +188,13 @@ def merge(locations: list[dict], *, trace: list | None = None) -> list[dict]:
             if trace is not None:
                 trace.append({"repeat_id": row["id"], "survivor": seen[key]["id"]})
             continue
-        for reference, kept in groups:
+        for reference, kept, matches in groups:
             decision = compare(reference, row)
             if trace is not None:
                 trace.append(decision)
             if not decision["merge"]:
                 continue
+            matches.append(row)
             kept["_count"] += 1
             score = row["_post_code"]["score"]
             if score > kept["_post_code"]["score"]:
@@ -167,8 +222,11 @@ def merge(locations: list[dict], *, trace: list | None = None) -> list[dict]:
         else:
             item = deepcopy(row)
             item["_count"] = 1
-            groups.append((row.copy(), item))
+            groups.append((row.copy(), item, []))
             seen[key] = item
             if trace is not None:
                 trace.append({"kept": row["id"]})
-    return [kept for _, kept in groups]
+    for reference, kept, matches in groups:
+        if matches and "_pick_up_accuracy" in reference:
+            kept["_pick_up_accuracy"] = _merged_pickup(reference, kept, matches)
+    return [kept for _, kept, _ in groups]
