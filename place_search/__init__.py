@@ -23,9 +23,11 @@ __all__ = ["SearchError", "replay", "search"]
 
 
 def _finish(requests, responses, bias, explain, warnings):
-    normalized = normalize(requests, responses, bias, warnings)
+    # Keep provider evidence separate from the public address fields.
+    sources = {}
+    normalized = normalize(requests, responses, bias, warnings, sources=sources)
     trace = [] if explain else None
-    locations = merge(normalized, trace=trace)
+    locations = merge(normalized, trace=trace, sources=sources)
     result = {"locations": locations, "warnings": warnings}
     if explain:
         result.update(

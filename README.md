@@ -1,6 +1,6 @@
 # Geo address and place finder
 
-A standalone Python script for finding streets, numbered addresses, landmarks and businesses with Google Places and HERE. It returns an ordered JSON array, combines likely duplicates and includes separate pickup and parcel delivery hints for each result.
+A standalone Python script for finding streets, numbered addresses, landmarks and businesses with Google Places and HERE. It returns an ordered JSON array, combines likely duplicates and includes separate pickup and letter delivery hints for each result.
 
 **[Download the standalone Python file](https://raw.githubusercontent.com/squizzster/GEO_ADDRESS_ENCODING_PLACE_FINDER/main/find_a_place.pyz)** · Python 3.9 or newer · Standard library only
 
@@ -81,7 +81,7 @@ A single lookup uppercases the text and preserves any whitespace in a quoted que
 | Field | Meaning |
 | --- | --- |
 | `_address`, `_short_address`, `_address_no_title` | Three display formats for the selected address |
-| `DELIVERY_IS_POSSIBLE` | Boolean hint that this result identifies a house, flat, office or business for parcel delivery. |
+| `DELIVERY_IS_POSSIBLE` | Boolean hint that the address could get a letter to the intended property, unit or business. |
 | `_pick_up_accuracy` | Pickup hint for this result. Always `ACCURATE`, `SPECIFIC` or `GENERAL`. |
 | `post_code`, `_post_code` | Supplied postcode and its parsed components. An absent postcode may be omitted or null. |
 | `lat`, `lon`, `km_from_bias` | Coordinates and straight-line distance in kilometres. If either coordinate is missing, the distance field uses the placeholder `1000`. Check the coordinates before using the distance. |
@@ -90,22 +90,26 @@ A single lookup uppercases the text and preserves any whitespace in a quoted que
 
 For a named place, `_short_address` uses the title and postcode. For a street address it uses the house number and road, district or town, and postcode. It keeps the road name as supplied, so `Perran Avenue` stays `Perran Avenue`.
 
-### Parcel delivery
+### Letter delivery
 
-Each result includes one JSON boolean, `DELIVERY_IS_POSSIBLE`. A driver can reach a block of flats and still need the flat number, so the same result can have `_pick_up_accuracy` set to `ACCURATE` and `DELIVERY_IS_POSSIBLE` set to `false`.
+Each result has one `DELIVERY_IS_POSSIBLE` boolean. The finder accepts a plausible destination with a full UK postcode. No personal name or precise map pin is required. A block of flats can have an `ACCURATE` pickup location while a letter still needs a flat number.
 
 | What the provider identifies | Example | `DELIVERY_IS_POSSIBLE` |
 | --- | --- | --- |
 | Town, postcode or street alone | Milton Keynes, `MK6 2DE` or Perran Avenue | `false` |
 | Landmark | Milton Keynes Peace Pagoda | `false` |
-| Ordinary numbered street address | 27 or 21B Perran Avenue | `true` |
-| Shared building alone | Luminous House | `false` |
+| Ordinary numbered address | 27 or 21B Perran Avenue, MK6 2DE | `true` |
+| Named property | Manor Farm or The Gatehouse, Bullington End, MK19 7BQ | `true` |
+| Shared building alone | Luminous House, 300 South Row, MK9 2FR | `false` |
 | Named business at an address | Example Solicitors, Luminous House | `true` |
 | Flat, office or room within a property | Flat 3, 10 Upper George Street or Office 111, Luminous House | `true` |
+| Missing or partial postcode after merging | 399 South Row, MK9 2 | `false` |
 
-The hint uses the returned address details. Typing a flat number into the search cannot supply missing evidence. A provider may describe a shared property as an ordinary house number. Check the intended recipient and address before dispatch.
+Examples assume a full postcode unless marked incomplete. A Google `premise` tag alone is common on ordinary houses. A separate building name alongside a street number is treated as a possible shared building unless a tenant or unit is identified. A standalone house or farm name can identify a destination without a street number.
 
-The flag makes no extra provider calls and leaves ordering and duplicate matching unchanged. A nearby tenant cannot make a building-only result deliverable. A street can become deliverable when postcode completion also supplies its house number. Use `--explain` to compare `before_merge` with `locations`.
+A flat can have its own street number. A `subpremise` tag alone leaves the address eligible. A bare numeric `subpremise` with no unit gets `false` when HERE also estimates that same numbered address. A lettered number such as `15A` stays intact. If the search explicitly specifies a flat, office or unit, its identifier must survive in the displayed address.
+
+The hint is an estimate. Providers can omit information about shared properties, and the flag cannot verify who receives mail or whether a suggestion is the business you searched for. The check adds no provider calls and leaves matching and ordering unchanged. Use `--explain` to compare `before_merge` with `locations` after postcode completion.
 
 ### Pickup hints
 

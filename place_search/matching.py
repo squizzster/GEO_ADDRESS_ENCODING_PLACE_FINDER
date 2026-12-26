@@ -7,6 +7,7 @@ import re
 from copy import deepcopy
 
 from .locations import (
+    delivery_is_possible,
     distance_m,
     expand,
     postcode_components,
@@ -125,11 +126,6 @@ def _enrich_postcode(kept: dict, candidate: dict, similarity: float) -> str:
     # Only fill a missing number when both street names agree.
     if number in (None, "") and incoming not in (None, "") and road and road == other:
         kept["post_street_no"] = incoming
-        # Only a street that actually gains a number can inherit this hint.
-        if kept.get("type") in ("route", "street") and candidate.get(
-            "DELIVERY_IS_POSSIBLE"
-        ):
-            kept["DELIVERY_IS_POSSIBLE"] = True
     render_addresses(kept)
     return "updated"
 
@@ -180,7 +176,9 @@ def _merged_pickup(reference: dict, kept: dict, matches: list[dict]) -> str:
     return hint
 
 
-def merge(locations: list[dict], *, trace: list | None = None) -> list[dict]:
+def merge(
+    locations: list[dict], *, trace: list | None = None, sources: dict | None = None
+) -> list[dict]:
     """Keep first-match grouping independent of the postcode shown to the caller."""
     groups = []
     seen = {}
@@ -234,4 +232,16 @@ def merge(locations: list[dict], *, trace: list | None = None) -> list[dict]:
     for reference, kept, matches in groups:
         if matches and "_pick_up_accuracy" in reference:
             kept["_pick_up_accuracy"] = _merged_pickup(reference, kept, matches)
+        if matches and sources is not None:
+            # Recheck the retained address after postcode completion. A nearby
+            # result cannot supply a tenant or a flat to the retained address.
+            estimated = any(
+                other["_source"][0] == "here_maps"
+                and sources[str(other["id"])].get("houseNumberType") == "interpolated"
+                and _same_numbered_address(kept, other)
+                for other in matches
+            )
+            kept["DELIVERY_IS_POSSIBLE"] = delivery_is_possible(
+                kept, sources[str(kept["id"])], estimated=estimated
+            )
     return [kept for _, kept, _ in groups]

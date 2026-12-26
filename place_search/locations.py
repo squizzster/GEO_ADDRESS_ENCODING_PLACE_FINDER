@@ -332,14 +332,24 @@ def street_number(loc: dict) -> str:
     return "" if number == "0" else number
 
 
-def _delivery_is_possible(provider: str, place: dict, loc: dict) -> bool:
-    """Use only this result's address details, independent of the query and pin."""
+_UNIT_WORD = r"(?:flat|apartment|apt|suite|office|unit|room)\.?\s+#?"
+_REQUESTED_UNIT = re.compile(
+    rf"(?:^|,)\s*{_UNIT_WORD}([a-z]*\d[\w/-]*|[a-z])(?=\s|,|$)", re.IGNORECASE
+)
+
+
+def delivery_is_possible(loc: dict, place: dict, *, estimated: bool = False) -> bool:
+    """Does this result give a plausible UK letter address? No personal name required."""
+    if not _POSTCODES[-1].fullmatch((loc.get("post_code") or "").strip()):
+        return False
+
     road = (loc.get("post_route") or "").strip()
-    numbered = bool(road and street_number(loc))
+    number = street_number(loc)
+    numbered = bool(road and number)
     kinds = {
         kind.casefold().replace(" ", "_") for kind in loc.get("types") or () if kind
     }
-    if provider == "google":
+    if loc["_source"][0] == "google_maps":
         parts = {
             kind: part.get("longText")
             for part in place.get("addressComponents") or []
@@ -354,9 +364,19 @@ def _delivery_is_possible(provider: str, place: dict, loc: dict) -> bool:
         unit = address.get("unit") or address.get("room")
 
     building = building.strip().casefold() if isinstance(building, str) else ""
-    if (numbered or building) and (
-        type(unit) is int or isinstance(unit, str) and unit.strip()
-    ):
+    title = (loc.get("post_title") or "").strip().casefold()
+    # A requested flat must survive in the line used on the envelope.
+    # A bare "1" must not match the house number "19" or a postcode.
+    requested = _REQUESTED_UNIT.search(loc["_search_string"][0].lstrip("*"))
+    if requested:
+        wanted = requested[1].casefold()
+        # Accept both "Flat 2 ..." and Google's separate leading "2, ...".
+        labels = {m[1].casefold() for m in _REQUESTED_UNIT.finditer(loc["_address"])}
+        fields = {s.strip().casefold() for s in loc["_address"].split(",")}
+        if wanted not in labels | fields:
+            return False
+    has_unit = type(unit) is int or (isinstance(unit, str) and unit.strip())
+    if (numbered or building) and has_unit:
         return True
     if kinds & {
         "apartment_building",
@@ -380,14 +400,24 @@ def _delivery_is_possible(provider: str, place: dict, loc: dict) -> bool:
 
     # A named tenant can receive a parcel at a shared building. The building
     # on its own does not identify which tenant should receive it.
-    title = (loc.get("post_title") or "").strip().casefold()
+    if title and kinds & {"farm", "farming"}:
+        return True
     if (
         title
         and title != building
         and kinds & {"establishment", "place", "lawyer", "store", "corporate_office"}
     ):
-        return bool(numbered or building or (road and loc["_post_code"]["score"] == 3))
-    return numbered and not building and "premise" not in kinds
+        return bool(building or road)
+
+    # A premise tag by itself is common on ordinary terraced houses. An
+    # extra building name at a numbered address can describe a whole block.
+    if numbered:
+        if building and building != f"{number} {road.casefold()}":
+            return False
+        # Some flats use their street number as the entire postal address.
+        # Require a second signal before rejecting a bare numeric subpremise.
+        return not (estimated and "subpremise" in kinds and number.isdecimal())
+    return bool(building or (title and "premise" in kinds))
 
 
 def _here_pickup_place(place: dict) -> str:
@@ -440,7 +470,12 @@ def _pick_up_accuracy(provider: str, place: dict, loc: dict) -> str:
 
 
 def normalize(
-    requests, responses: dict, bias: dict, warnings: list | None = None
+    requests,
+    responses: dict,
+    bias: dict,
+    warnings: list | None = None,
+    *,
+    sources: dict | None = None,
 ) -> list[dict]:
     """Response keys are zero-based request indices. Process Google before HERE."""
     rows = []
@@ -483,9 +518,7 @@ def normalize(
                     )
                     addresses(loc)
                     loc["_pick_up_accuracy"] = _pick_up_accuracy(provider, place, loc)
-                    loc["DELIVERY_IS_POSSIBLE"] = _delivery_is_possible(
-                        provider, place, loc
-                    )
+                    loc["DELIVERY_IS_POSSIBLE"] = delivery_is_possible(loc, place)
                     if not loc["_address"].strip() and (
                         loc["lat"] is None or loc["lon"] is None
                     ):
@@ -506,5 +539,7 @@ def normalize(
                     )
                     continue
                 position += 1
+                if sources is not None:
+                    sources.setdefault(str(loc["id"]), place)
                 rows.append(loc)
     return rows
