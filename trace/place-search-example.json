@@ -2,6 +2,7 @@
   "description": "Synthetic offline example. All names, addresses, coordinates and IDs are test inputs. No live API results.",
   "expected_after_merge": [
     {
+      "DELIVERY_IS_POSSIBLE": true,
       "Z_original_add": "Perran Road, Example Park, Milton Keynes MK6, UK",
       "_address": "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom",
       "_address_no_title": "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom",
@@ -47,6 +48,7 @@
       ]
     },
     {
+      "DELIVERY_IS_POSSIBLE": false,
       "Z_original_add": "Example Central, Milton Keynes MK6 1ZZ, UK",
       "_address": "Example Central Train Station, Milton Keynes, MK6 1ZZ, United Kingdom",
       "_address_no_title": "Milton Keynes, MK6 1ZZ, United Kingdom",
@@ -87,6 +89,7 @@
   ],
   "expected_before_merge": [
     {
+      "DELIVERY_IS_POSSIBLE": false,
       "Z_original_add": "Perran Road, Example Park, Milton Keynes MK6, UK",
       "_address": "Perran Road, Example Park, Milton Keynes, MK6, United Kingdom",
       "_address_no_title": "Perran Road, Example Park, Milton Keynes, MK6, United Kingdom",
@@ -125,6 +128,7 @@
       ]
     },
     {
+      "DELIVERY_IS_POSSIBLE": false,
       "Z_original_add": "Example Central, Milton Keynes MK6 1ZZ, UK",
       "_address": "Example Central Train Station, Milton Keynes, MK6 1ZZ, United Kingdom",
       "_address_no_title": "Milton Keynes, MK6 1ZZ, United Kingdom",
@@ -162,6 +166,7 @@
       ]
     },
     {
+      "DELIVERY_IS_POSSIBLE": true,
       "Z_original_add": "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom",
       "_address": "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom",
       "_address_no_title": "27 Perran Road, Example Park, Milton Keynes, MK6 1AA, United Kingdom",

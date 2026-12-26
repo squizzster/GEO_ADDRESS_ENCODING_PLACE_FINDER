@@ -125,6 +125,11 @@ def _enrich_postcode(kept: dict, candidate: dict, similarity: float) -> str:
     # Only fill a missing number when both street names agree.
     if number in (None, "") and incoming not in (None, "") and road and road == other:
         kept["post_street_no"] = incoming
+        # Only a street that actually gains a number can inherit this hint.
+        if kept.get("type") in ("route", "street") and candidate.get(
+            "DELIVERY_IS_POSSIBLE"
+        ):
+            kept["DELIVERY_IS_POSSIBLE"] = True
     render_addresses(kept)
     return "updated"
 

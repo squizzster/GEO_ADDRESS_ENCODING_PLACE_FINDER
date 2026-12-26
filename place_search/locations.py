@@ -332,6 +332,64 @@ def street_number(loc: dict) -> str:
     return "" if number == "0" else number
 
 
+def _delivery_is_possible(provider: str, place: dict, loc: dict) -> bool:
+    """Use only this result's address details, independent of the query and pin."""
+    road = (loc.get("post_route") or "").strip()
+    numbered = bool(road and street_number(loc))
+    kinds = {
+        kind.casefold().replace(" ", "_") for kind in loc.get("types") or () if kind
+    }
+    if provider == "google":
+        parts = {
+            kind: part.get("longText")
+            for part in place.get("addressComponents") or []
+            for kind in part.get("types") or []
+            if kind in ("premise", "subpremise", "room")
+        }
+        building = parts.get("premise")
+        unit = parts.get("subpremise") or parts.get("room")
+    else:
+        address = place.get("address") or {}
+        building = address.get("building")
+        unit = address.get("unit") or address.get("room")
+
+    building = building.strip().casefold() if isinstance(building, str) else ""
+    if (numbered or building) and (
+        type(unit) is int or isinstance(unit, str) and unit.strip()
+    ):
+        return True
+    if kinds & {
+        "apartment_building",
+        "apartment_complex",
+        "apartments",
+        "condominium_complex",
+        "housing_complex",
+        "office_building",
+        "landmark",
+        "landmark-attraction",
+        "tourist_attraction",
+        "place_of_worship",
+        "pagoda",
+        "park",
+        "intersection",
+        "train_station",
+        "bus_station",
+        "taxi_stand",
+    }:
+        return False
+
+    # A named tenant can receive a parcel at a shared building. The building
+    # on its own does not identify which tenant should receive it.
+    title = (loc.get("post_title") or "").strip().casefold()
+    if (
+        title
+        and title != building
+        and kinds & {"establishment", "place", "lawyer", "store", "corporate_office"}
+    ):
+        return bool(numbered or building or (road and loc["_post_code"]["score"] == 3))
+    return numbered and not building and "premise" not in kinds
+
+
 def _here_pickup_place(place: dict) -> str:
     categories = place.get("categories") or []
     if not categories:
@@ -425,6 +483,9 @@ def normalize(
                     )
                     addresses(loc)
                     loc["_pick_up_accuracy"] = _pick_up_accuracy(provider, place, loc)
+                    loc["DELIVERY_IS_POSSIBLE"] = _delivery_is_possible(
+                        provider, place, loc
+                    )
                     if not loc["_address"].strip() and (
                         loc["lat"] is None or loc["lon"] is None
                     ):

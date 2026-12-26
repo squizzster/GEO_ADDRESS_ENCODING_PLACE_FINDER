@@ -1,6 +1,6 @@
 # Geo address and place finder
 
-A standalone Python script for finding streets, numbered addresses, landmarks and businesses with Google Places and HERE. It returns an ordered JSON array, combines likely duplicates and records which providers contributed to each result.
+A standalone Python script for finding streets, numbered addresses, landmarks and businesses with Google Places and HERE. It returns an ordered JSON array, combines likely duplicates and includes separate pickup and parcel delivery hints for each result.
 
 **[Download the standalone Python file](https://raw.githubusercontent.com/squizzster/GEO_ADDRESS_ENCODING_PLACE_FINDER/main/find_a_place.pyz)** · Python 3.9 or newer · Standard library only
 
@@ -18,6 +18,7 @@ The demo combines two reports of the same address. One provides a road and postc
 ```json
 {
   "_short_address": "27 Perran Road, Example Park, MK6 1AA",
+  "DELIVERY_IS_POSSIBLE": true,
   "_pick_up_accuracy": "SPECIFIC",
   "post_code": "MK6 1AA",
   "_post_code": {"score": 3, "part_1": "MK", "part_2": "6", "part_3": "1AA"},
@@ -80,6 +81,7 @@ A single lookup uppercases the text and preserves any whitespace in a quoted que
 | Field | Meaning |
 | --- | --- |
 | `_address`, `_short_address`, `_address_no_title` | Three display formats for the selected address |
+| `DELIVERY_IS_POSSIBLE` | Boolean hint that this result identifies a house, flat, office or business for parcel delivery. |
 | `_pick_up_accuracy` | Pickup hint for this result. Always `ACCURATE`, `SPECIFIC` or `GENERAL`. |
 | `post_code`, `_post_code` | Supplied postcode and its parsed components. An absent postcode may be omitted or null. |
 | `lat`, `lon`, `km_from_bias` | Coordinates and straight-line distance in kilometres. If either coordinate is missing, the distance field uses the placeholder `1000`. Check the coordinates before using the distance. |
@@ -87,6 +89,23 @@ A single lookup uppercases the text and preserves any whitespace in a quoted que
 | `_source`, `_count`, `_other_addr` | Contributing sources, number of occurrences and alternative addresses. One provider can contribute multiple occurrences. |
 
 For a named place, `_short_address` uses the title and postcode. For a street address it uses the house number and road, district or town, and postcode. It keeps the road name as supplied, so `Perran Avenue` stays `Perran Avenue`.
+
+### Parcel delivery
+
+Each result includes one JSON boolean, `DELIVERY_IS_POSSIBLE`. A driver can reach a block of flats and still need the flat number, so the same result can have `_pick_up_accuracy` set to `ACCURATE` and `DELIVERY_IS_POSSIBLE` set to `false`.
+
+| What the provider identifies | Example | `DELIVERY_IS_POSSIBLE` |
+| --- | --- | --- |
+| Town, postcode or street alone | Milton Keynes, `MK6 2DE` or Perran Avenue | `false` |
+| Landmark | Milton Keynes Peace Pagoda | `false` |
+| Ordinary numbered street address | 27 or 21B Perran Avenue | `true` |
+| Shared building alone | Luminous House | `false` |
+| Named business at an address | Example Solicitors, Luminous House | `true` |
+| Flat, office or room within a property | Flat 3, 10 Upper George Street or Office 111, Luminous House | `true` |
+
+The hint uses the returned address details. Typing a flat number into the search cannot supply missing evidence. A provider may describe a shared property as an ordinary house number. Check the intended recipient and address before dispatch.
+
+The flag makes no extra provider calls and leaves ordering and duplicate matching unchanged. A nearby tenant cannot make a building-only result deliverable. A street can become deliverable when postcode completion also supplies its house number. Use `--explain` to compare `before_merge` with `locations`.
 
 ### Pickup hints
 
